@@ -109,5 +109,59 @@ class CliTests(unittest.TestCase):
         self.assertEqual(main(["plan", str(ROOT / "examples" / "nope.json")]), 2)
 
 
+class AliasAndImportTests(unittest.TestCase):
+    def test_aliases_connect_differently_named_types(self):
+        catalog = Catalog.from_dict({
+            "aliases": {"guest-id": "guest_id", "paymentToken": "payment_token"},
+            "tools": [
+                {"name": "book", "inputs": ["guest-id", "paymentToken"], "outputs": ["booking"]},
+                {"name": "verify", "inputs": ["passport"], "outputs": ["guest_id"]},
+                {"name": "tokenize", "inputs": ["card"], "outputs": ["payment_token"]},
+            ],
+        })
+        result = plan(catalog, ["booking"], ["passport", "card"])
+        self.assertTrue(result.complete)
+        self.assertEqual(result.steps[-1], "book")
+
+    def test_alias_goal_and_holdings_are_canonicalized(self):
+        catalog = Catalog.from_dict({
+            "aliases": {"guest-id": "guest_id"},
+            "tools": [{"name": "verify", "inputs": ["passport"], "outputs": ["guest-id"]}],
+        })
+        run = discover(catalog, "verify", ["guest_id"], ["passport"], policy="frontier")
+        self.assertTrue(run.completed)
+
+    def test_alias_chains_and_self_alias_rejected(self):
+        with self.assertRaises(ValueError):
+            Catalog.from_dict({"aliases": {"a": "b", "b": "c"}, "tools": [{"name": "t"}]})
+        with self.assertRaises(ValueError):
+            Catalog.from_dict({"aliases": {"a": "a"}, "tools": [{"name": "t"}]})
+
+    def test_mcp_import_maps_required_inputs_and_output_properties(self):
+        catalog = Catalog.from_mcp_tools([
+            {"name": "book_room", "description": "book",
+             "inputSchema": {"type": "object", "required": ["room_id", "guest_id"],
+                             "properties": {"room_id": {}, "guest_id": {}, "note": {}}},
+             "outputSchema": {"type": "object", "properties": {"booking": {}}}},
+            {"name": "search_rooms", "inputSchema": {"required": ["city"]},
+             "outputSchema": {"properties": {"room_id": {}}}},
+            {"name": "verify_guest", "inputSchema": {"required": ["passport"]},
+             "outputSchema": {"properties": {"guest_id": {}}}},
+        ])
+        result = plan(catalog, ["booking"], ["city", "passport"])
+        self.assertTrue(result.complete)
+        self.assertEqual(result.steps[-1], "book_room")
+
+    def test_mcp_tool_without_output_schema_still_provides_a_result(self):
+        catalog = Catalog.from_mcp_tools([{"name": "ping", "inputSchema": {"required": []}}])
+        result = plan(catalog, ["ping_result"], [])
+        self.assertTrue(result.complete)
+        self.assertEqual(result.steps, ["ping"])
+
+    def test_mcp_import_rejects_bad_required(self):
+        with self.assertRaises(ValueError):
+            Catalog.from_mcp_tools([{"name": "x", "inputSchema": {"required": "city"}}])
+
+
 if __name__ == "__main__":
     unittest.main()
