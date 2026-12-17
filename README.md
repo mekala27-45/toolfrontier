@@ -66,7 +66,7 @@ Provider choice prefers fewer unmet inputs, then lower cost, then name, so plans
 
 ## Limits, stated plainly
 
-- Inputs and outputs are exact typed names. Two tools that mean the same thing under different names do not connect. A real catalog needs a shared type vocabulary or an alias layer.
+- Inputs and outputs are exact typed names after alias canonicalization. Declare aliases in the catalog to connect names that mean the same thing, for example guest-id to guest_id. Alias chains are rejected so the mapping stays one hop and auditable. Names with no alias still do not connect.
 - The frontier policy assumes the catalog graph is known. When only search access exists, the frontier still names what to search for, but provider quality depends on the search layer.
 - Cost is a single scalar per tool. Latency, failure probability, and side effect risk are not modeled yet.
 - Execution is simulated as deterministic. A tool that fails at runtime needs replanning from the new frontier, which the plan API supports by calling it again with updated holdings.
@@ -77,6 +77,23 @@ Provider choice prefers fewer unmet inputs, then lower cost, then name, so plans
 - `src/toolfrontier/cli.py` — plan, discover, and evaluate commands
 - `examples/booking.json` — one case with semantically distant prerequisites
 - `examples/cases.json` — evaluation set with distractor chains
-- `tests/test_toolfrontier.py` — 15 tests, including cycle, cap, and provider choice cases
+- `tests/test_toolfrontier.py` — 21 tests, including cycle, cap, and provider choice cases
 
 See ARCHITECTURE.md for the design.
+
+## Catalog import and aliases
+
+`Catalog.from_mcp_tools` imports a Model Context Protocol style tool list. Required input schema properties become typed inputs and output schema properties become typed outputs. A tool with no output schema provides a single result item named after the tool, so it can still sit on a frontier.
+
+Aliases canonicalize type names at catalog load, in goals, and in holdings:
+
+```python
+catalog = Catalog.from_dict({
+    "aliases": {"guest-id": "guest_id"},
+    "tools": [
+        {"name": "book", "inputs": ["guest-id"], "outputs": ["booking"]},
+        {"name": "verify", "inputs": ["passport"], "outputs": ["guest_id"]},
+    ],
+})
+plan(catalog, ["booking"], ["passport"]).complete  # True
+```
