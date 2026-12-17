@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "toolfrontier"
+version = "0.1.0"
+description = "Execution grounded tool discovery: derive the next tool from unmet typed prerequisites, not task text relevance"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Ajay Mekala" }]
+dependencies = []
+
+[project.scripts]
+toolfrontier = "toolfrontier.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

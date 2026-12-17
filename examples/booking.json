@@ -1,0 +1,110 @@
+{
+  "task": "book a room for a guest stay",
+  "goal": [
+    "booking"
+  ],
+  "available": [
+    "city",
+    "dates",
+    "document_image",
+    "card_number"
+  ],
+  "cap": 6,
+  "catalog": {
+    "tools": [
+      {
+        "name": "book_room",
+        "inputs": [
+          "room_id",
+          "guest_id",
+          "payment_token"
+        ],
+        "outputs": [
+          "booking"
+        ],
+        "description": "book a room for a guest stay"
+      },
+      {
+        "name": "search_rooms",
+        "inputs": [
+          "city",
+          "dates"
+        ],
+        "outputs": [
+          "room_id"
+        ],
+        "description": "search rooms in a city for dates"
+      },
+      {
+        "name": "verify_guest",
+        "inputs": [
+          "passport_scan"
+        ],
+        "outputs": [
+          "guest_id"
+        ],
+        "description": "verify guest identity document"
+      },
+      {
+        "name": "scan_document",
+        "inputs": [
+          "document_image"
+        ],
+        "outputs": [
+          "passport_scan"
+        ],
+        "description": "extract text from a document image"
+      },
+      {
+        "name": "tokenize_card",
+        "inputs": [
+          "card_number"
+        ],
+        "outputs": [
+          "payment_token"
+        ],
+        "description": "tokenize a payment card"
+      },
+      {
+        "name": "room_photos",
+        "inputs": [
+          "room_id"
+        ],
+        "outputs": [
+          "photos"
+        ],
+        "description": "book room guest stay photos gallery"
+      },
+      {
+        "name": "room_reviews",
+        "inputs": [
+          "room_id"
+        ],
+        "outputs": [
+          "reviews"
+        ],
+        "description": "book room guest stay reviews ratings"
+      },
+      {
+        "name": "weather",
+        "inputs": [
+          "city"
+        ],
+        "outputs": [
+          "forecast"
+        ],
+        "description": "book room guest stay weather forecast"
+      },
+      {
+        "name": "translate",
+        "inputs": [
+          "text"
+        ],
+        "outputs": [
+          "translation"
+        ],
+        "description": "book room guest stay translation"
+      }
+    ]
+  }
+}
