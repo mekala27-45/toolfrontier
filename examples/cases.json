@@ -1,0 +1,456 @@
+{
+  "cases": [
+    {
+      "task": "book a room for a guest stay",
+      "goal": [
+        "booking"
+      ],
+      "available": [
+        "city",
+        "dates",
+        "document_image",
+        "card_number"
+      ],
+      "cap": 6,
+      "catalog": {
+        "tools": [
+          {
+            "name": "book_room",
+            "inputs": [
+              "room_id",
+              "guest_id",
+              "payment_token"
+            ],
+            "outputs": [
+              "booking"
+            ],
+            "description": "book a room for a guest stay"
+          },
+          {
+            "name": "search_rooms",
+            "inputs": [
+              "city",
+              "dates"
+            ],
+            "outputs": [
+              "room_id"
+            ],
+            "description": "search rooms in a city for dates"
+          },
+          {
+            "name": "verify_guest",
+            "inputs": [
+              "passport_scan"
+            ],
+            "outputs": [
+              "guest_id"
+            ],
+            "description": "verify guest identity document"
+          },
+          {
+            "name": "scan_document",
+            "inputs": [
+              "document_image"
+            ],
+            "outputs": [
+              "passport_scan"
+            ],
+            "description": "extract text from a document image"
+          },
+          {
+            "name": "tokenize_card",
+            "inputs": [
+              "card_number"
+            ],
+            "outputs": [
+              "payment_token"
+            ],
+            "description": "tokenize a payment card"
+          },
+          {
+            "name": "room_photos",
+            "inputs": [
+              "room_id"
+            ],
+            "outputs": [
+              "photos"
+            ],
+            "description": "book room guest stay photos gallery"
+          },
+          {
+            "name": "room_reviews",
+            "inputs": [
+              "room_id"
+            ],
+            "outputs": [
+              "reviews"
+            ],
+            "description": "book room guest stay reviews ratings"
+          },
+          {
+            "name": "weather",
+            "inputs": [
+              "city"
+            ],
+            "outputs": [
+              "forecast"
+            ],
+            "description": "book room guest stay weather forecast"
+          },
+          {
+            "name": "translate",
+            "inputs": [
+              "text"
+            ],
+            "outputs": [
+              "translation"
+            ],
+            "description": "book room guest stay translation"
+          }
+        ]
+      }
+    },
+    {
+      "task": "finish the report summary delivery",
+      "goal": [
+        "alpha_done"
+      ],
+      "available": [
+        "alpha_seed"
+      ],
+      "cap": 5,
+      "catalog": {
+        "tools": [
+          {
+            "name": "alpha_finish",
+            "inputs": [
+              "alpha_step3"
+            ],
+            "outputs": [
+              "alpha_done"
+            ],
+            "description": "finish the report summary delivery"
+          },
+          {
+            "name": "alpha_step3_tool",
+            "inputs": [
+              "alpha_step2"
+            ],
+            "outputs": [
+              "alpha_step3"
+            ],
+            "description": "internal stage 3 conversion"
+          },
+          {
+            "name": "alpha_step2_tool",
+            "inputs": [
+              "alpha_step1"
+            ],
+            "outputs": [
+              "alpha_step2"
+            ],
+            "description": "internal stage 2 conversion"
+          },
+          {
+            "name": "alpha_step1_tool",
+            "inputs": [
+              "alpha_seed"
+            ],
+            "outputs": [
+              "alpha_step1"
+            ],
+            "description": "internal stage 1 conversion"
+          },
+          {
+            "name": "alpha_distractor0",
+            "inputs": [
+              "alpha_seed"
+            ],
+            "outputs": [
+              "alpha_extra0"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "alpha_distractor1",
+            "inputs": [
+              "alpha_seed"
+            ],
+            "outputs": [
+              "alpha_extra1"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "alpha_distractor2",
+            "inputs": [
+              "alpha_seed"
+            ],
+            "outputs": [
+              "alpha_extra2"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "alpha_distractor3",
+            "inputs": [
+              "alpha_seed"
+            ],
+            "outputs": [
+              "alpha_extra3"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "alpha_distractor4",
+            "inputs": [
+              "alpha_seed"
+            ],
+            "outputs": [
+              "alpha_extra4"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "alpha_distractor5",
+            "inputs": [
+              "alpha_seed"
+            ],
+            "outputs": [
+              "alpha_extra5"
+            ],
+            "description": "finish report summary delivery overview"
+          }
+        ]
+      }
+    },
+    {
+      "task": "finish the report summary delivery",
+      "goal": [
+        "beta_done"
+      ],
+      "available": [
+        "beta_seed"
+      ],
+      "cap": 6,
+      "catalog": {
+        "tools": [
+          {
+            "name": "beta_finish",
+            "inputs": [
+              "beta_step4"
+            ],
+            "outputs": [
+              "beta_done"
+            ],
+            "description": "finish the report summary delivery"
+          },
+          {
+            "name": "beta_step4_tool",
+            "inputs": [
+              "beta_step3"
+            ],
+            "outputs": [
+              "beta_step4"
+            ],
+            "description": "internal stage 4 conversion"
+          },
+          {
+            "name": "beta_step3_tool",
+            "inputs": [
+              "beta_step2"
+            ],
+            "outputs": [
+              "beta_step3"
+            ],
+            "description": "internal stage 3 conversion"
+          },
+          {
+            "name": "beta_step2_tool",
+            "inputs": [
+              "beta_step1"
+            ],
+            "outputs": [
+              "beta_step2"
+            ],
+            "description": "internal stage 2 conversion"
+          },
+          {
+            "name": "beta_step1_tool",
+            "inputs": [
+              "beta_seed"
+            ],
+            "outputs": [
+              "beta_step1"
+            ],
+            "description": "internal stage 1 conversion"
+          },
+          {
+            "name": "beta_distractor0",
+            "inputs": [
+              "beta_seed"
+            ],
+            "outputs": [
+              "beta_extra0"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "beta_distractor1",
+            "inputs": [
+              "beta_seed"
+            ],
+            "outputs": [
+              "beta_extra1"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "beta_distractor2",
+            "inputs": [
+              "beta_seed"
+            ],
+            "outputs": [
+              "beta_extra2"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "beta_distractor3",
+            "inputs": [
+              "beta_seed"
+            ],
+            "outputs": [
+              "beta_extra3"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "beta_distractor4",
+            "inputs": [
+              "beta_seed"
+            ],
+            "outputs": [
+              "beta_extra4"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "beta_distractor5",
+            "inputs": [
+              "beta_seed"
+            ],
+            "outputs": [
+              "beta_extra5"
+            ],
+            "description": "finish report summary delivery overview"
+          }
+        ]
+      }
+    },
+    {
+      "task": "finish the report summary delivery",
+      "goal": [
+        "gamma_done"
+      ],
+      "available": [
+        "gamma_seed"
+      ],
+      "cap": 4,
+      "catalog": {
+        "tools": [
+          {
+            "name": "gamma_finish",
+            "inputs": [
+              "gamma_step2"
+            ],
+            "outputs": [
+              "gamma_done"
+            ],
+            "description": "finish the report summary delivery"
+          },
+          {
+            "name": "gamma_step2_tool",
+            "inputs": [
+              "gamma_step1"
+            ],
+            "outputs": [
+              "gamma_step2"
+            ],
+            "description": "internal stage 2 conversion"
+          },
+          {
+            "name": "gamma_step1_tool",
+            "inputs": [
+              "gamma_seed"
+            ],
+            "outputs": [
+              "gamma_step1"
+            ],
+            "description": "internal stage 1 conversion"
+          },
+          {
+            "name": "gamma_distractor0",
+            "inputs": [
+              "gamma_seed"
+            ],
+            "outputs": [
+              "gamma_extra0"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "gamma_distractor1",
+            "inputs": [
+              "gamma_seed"
+            ],
+            "outputs": [
+              "gamma_extra1"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "gamma_distractor2",
+            "inputs": [
+              "gamma_seed"
+            ],
+            "outputs": [
+              "gamma_extra2"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "gamma_distractor3",
+            "inputs": [
+              "gamma_seed"
+            ],
+            "outputs": [
+              "gamma_extra3"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "gamma_distractor4",
+            "inputs": [
+              "gamma_seed"
+            ],
+            "outputs": [
+              "gamma_extra4"
+            ],
+            "description": "finish report summary delivery overview"
+          },
+          {
+            "name": "gamma_distractor5",
+            "inputs": [
+              "gamma_seed"
+            ],
+            "outputs": [
+              "gamma_extra5"
+            ],
+            "description": "finish report summary delivery overview"
+          }
+        ]
+      }
+    }
+  ]
+}

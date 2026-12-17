@@ -1,0 +1,82 @@
+# toolfrontier
+
+I built toolfrontier because relevance search over a large tool catalog keeps returning tools that sound like the task and cannot run yet. Booking a room needs a payment token and a verified guest. Neither phrase appears in "book a room for a guest stay", so a relevance ranker spends its retrieval budget on photos, reviews, and weather while the tools that unblock execution sit further down the list.
+
+toolfrontier separates two decisions that relevance ranking merges:
+
+- **Target selection.** Which typed capability is needed next. This is derived backward from the goal: the frontier is the set of unmet inputs on some path to the goal, and discovery retrieves a provider for a frontier item first.
+- **Query rendering.** How a retrieval query is phrased for that target. That stays with whatever catalog search the caller already runs.
+
+## Quick start
+
+No dependencies. Python 3.11 or newer.
+
+```bash
+PYTHONPATH=src python3 -m toolfrontier plan examples/booking.json
+PYTHONPATH=src python3 -m toolfrontier discover examples/booking.json
+PYTHONPATH=src python3 -m toolfrontier evaluate examples/cases.json
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+Verified output:
+
+```text
+steps: search_rooms -> scan_document -> verify_guest -> tokenize_card -> book_room
+frontier: none
+unresolved: none
+total cost: 5.0
+complete: True
+```
+
+```text
+relevance: completed False retrievals 6 on frontier 0.333 wasted 4 executed weather -> search_rooms -> room_photos -> room_reviews
+frontier: completed True retrievals 5 on frontier 1.000 wasted 0 executed scan_document -> verify_guest -> tokenize_card -> search_rooms -> book_room
+```
+
+Both policies share the same executor and the same retrieval cap. They differ only in which tool is retrieved next, so the gap is attributable to target selection alone.
+
+## Evaluation
+
+`evaluate` runs both policies over identical cases: the booking case plus three generated chains with task sounding distractors at every depth.
+
+Verified output at 4 cases:
+
+```text
+relevance: completed 0/4 rate 0.000 mean retrievals 5.250 on frontier 0.237 wasted 4.000
+frontier: completed 4/4 rate 1.000 mean retrievals 4.250 on frontier 1.000 wasted 0.000
+```
+
+These are synthetic catalogs with typed inputs. They verify the selection mechanism. They do not measure any real catalog or model.
+
+## Use as a library
+
+```python
+from toolfrontier import Catalog, discover, plan
+
+catalog = Catalog.from_dict({"tools": [
+    {"name": "book_room", "inputs": ["room_id", "payment_token"], "outputs": ["booking"]},
+    {"name": "search_rooms", "inputs": ["city"], "outputs": ["room_id"]},
+    {"name": "tokenize_card", "inputs": ["card_number"], "outputs": ["payment_token"]},
+]})
+plan(catalog, ["booking"], ["city", "card_number"]).steps
+# ['search_rooms', 'tokenize_card', 'book_room']
+```
+
+Provider choice prefers fewer unmet inputs, then lower cost, then name, so plans are deterministic. Cycles and missing leaf inputs are reported as unresolved with the leaf frontier named, never looped on and never silently dropped. A step is only planned once every input resolves.
+
+## Limits, stated plainly
+
+- Inputs and outputs are exact typed names. Two tools that mean the same thing under different names do not connect. A real catalog needs a shared type vocabulary or an alias layer.
+- The frontier policy assumes the catalog graph is known. When only search access exists, the frontier still names what to search for, but provider quality depends on the search layer.
+- Cost is a single scalar per tool. Latency, failure probability, and side effect risk are not modeled yet.
+- Execution is simulated as deterministic. A tool that fails at runtime needs replanning from the new frontier, which the plan API supports by calling it again with updated holdings.
+
+## Layout
+
+- `src/toolfrontier/core.py` — catalog, backward planning, discovery policies, evaluation
+- `src/toolfrontier/cli.py` — plan, discover, and evaluate commands
+- `examples/booking.json` — one case with semantically distant prerequisites
+- `examples/cases.json` — evaluation set with distractor chains
+- `tests/test_toolfrontier.py` — 15 tests, including cycle, cap, and provider choice cases
+
+See ARCHITECTURE.md for the design.
