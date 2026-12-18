@@ -1,5 +1,6 @@
 """Execution grounded tool discovery."""
 
+from .capability_risk import CAPABILITIES, CapabilityRisk, approval_queue, score_tool, score_tools
 from .core import (
     RISKS,
     BudgetDiscovery,
@@ -24,7 +25,9 @@ from .core import (
 )
 
 __all__ = [
+    "CAPABILITIES",
     "RISKS",
+    "CapabilityRisk",
     "BudgetDiscovery",
     "Catalog",
     "CatalogPage",
@@ -36,6 +39,7 @@ __all__ = [
     "StepExplanation",
     "Tool",
     "TriageReport",
+    "approval_queue",
     "discover",
     "discover_within_budget",
     "evaluate",
@@ -43,6 +47,8 @@ __all__ = [
     "explain_plan",
     "list_tools",
     "plan",
+    "score_tool",
+    "score_tools",
     "triage_report",
 ]
 __version__ = "0.1.0"

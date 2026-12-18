@@ -237,3 +237,34 @@ coverage_per_cost: selected scan_document, search_rooms, tokenize_card covered p
 ```
 
 This is a greedy heuristic, not an optimal knapsack solve. It can miss a combination that covers more within the same budget, which is why the report states covered, uncovered, and spent rather than claiming the best possible set. A goal with no provider is reported uncovered itself, since its prerequisites are unknowable. A budget of 0 selects nothing and reports every prerequisite uncovered. Negative, non finite, and non numeric budgets are rejected.
+
+## Capability risk scoring
+
+Catalog triage reads what a tool declares. Capability risk scoring reads what a tool definition shows. `score_tool` matches the name, the description, and the input schema property names and descriptions of a Model Context Protocol style tool against signal phrases for file read, file write or upload, network access, shell or exec, delete, credential access, and payment. Each matched capability adds a fixed weight. Every match keeps a reason naming the phrase and where it matched, so a reviewer sees why a tool scored the way it did instead of trusting a bare number.
+
+```python
+from toolfrontier import approval_queue, score_tools
+
+tools = [
+    {"name": "read_file", "description": "Read a file from disk",
+     "inputSchema": {"properties": {"path": {}}}},
+    {"name": "run_shell", "description": "Execute a shell command",
+     "inputSchema": {"properties": {"command": {}}}},
+    {"name": "frobnicate", "description": "Does a thing",
+     "inputSchema": {"properties": {"value": {}}}},
+]
+for risk in score_tools(tools):
+    print(risk.name, risk.score, risk.level, risk.capabilities, risk.requires_approval)
+print(approval_queue(tools))
+```
+
+Verified output:
+
+```text
+run_shell 45 high ('shell_exec',) True
+frobnicate 40 high () True
+read_file 10 low ('file_read',) False
+('run_shell', 'frobnicate')
+```
+
+Two rules keep the score conservative. A tool with no capability signal and no read only declaration is unknown. Unknown scores 40 with approval recommended, never as safe by default. A read only hint never lowers a score that the name, description, or schema earned. The hint is a claim and the schema is evidence, so the conflict is recorded as a reason and the signals win. A destructive hint holds the score at a floor of 60. Scoring is a pure function of the definition, and `score_tools` sorts by score then name, so a screening report is stable between runs. The score reads the definition only. It does not verify what the tool does when it runs.
