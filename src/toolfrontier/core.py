@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import re
 from dataclasses import dataclass, field
+from fractions import Fraction
 
 _TOKEN = re.compile(r"[a-z0-9]+")
 
@@ -510,5 +512,220 @@ def evaluate(cases: list[dict]) -> dict:
                 sum(r.on_frontier_rate for r in runs) / len(runs), 3
             ),
             "mean_wasted": round(sum(r.wasted for r in runs) / len(runs), 3),
+        }
+    return summary
+
+
+@dataclass(frozen=True)
+class BudgetDiscovery:
+    """Providers chosen under a cost budget, and what they cover.
+
+    ``covered`` means a selected provider outputs the prerequisite. It does
+    not mean the prerequisite has been produced: the provider may itself
+    need inputs that are still uncovered, and selection order is not an
+    execution order. Use ``plan`` for an executable step order.
+    """
+
+    policy: str
+    budget: float
+    selected: tuple[str, ...] = ()
+    covered: tuple[str, ...] = ()
+    uncovered: tuple[str, ...] = ()
+    spent: float = 0.0
+
+    @property
+    def remaining(self) -> float:
+        return round(self.budget - self.spent, 10)
+
+    @property
+    def fully_covered(self) -> bool:
+        return not self.uncovered
+
+    @property
+    def coverage_rate(self) -> float:
+        total = len(self.covered) + len(self.uncovered)
+        return len(self.covered) / total if total else 1.0
+
+    def as_dict(self) -> dict:
+        return {
+            "policy": self.policy,
+            "budget": self.budget,
+            "selected": list(self.selected),
+            "covered": list(self.covered),
+            "uncovered": list(self.uncovered),
+            "spent": self.spent,
+            "remaining": self.remaining,
+            "fully_covered": self.fully_covered,
+            "coverage_rate": round(self.coverage_rate, 3),
+        }
+
+
+def _needed_prerequisites(
+    catalog: Catalog, goals: list[str], have: set[str], chosen: dict[str, Tool]
+) -> set[str]:
+    """Prerequisites implied by the goal and the providers chosen so far.
+
+    An item covered by a chosen provider expands through that provider, so
+    prerequisites only needed by a provider that was not chosen drop out
+    instead of staying uncovered forever. An item with no chosen provider
+    expands through the canonical provider, so deeper prerequisites are
+    visible before their parent is covered. A goal item with no provider at
+    all is reported as uncovered itself, since its prerequisites are
+    unknowable. Held items are never prerequisites.
+    """
+    goal_set = set(goals)
+    needed: set[str] = set()
+    seen: set[str] = set()
+    stack = list(goals)
+    while stack:
+        item = stack.pop()
+        if item in have or item in seen:
+            continue
+        seen.add(item)
+        tool = chosen.get(item) or catalog.provider_for(item, have)
+        if item not in goal_set or tool is None:
+            needed.add(item)
+        if tool is not None:
+            stack.extend(tool.inputs)
+    return needed
+
+
+def discover_within_budget(
+    catalog: Catalog,
+    goal: list[str],
+    budget: float,
+    available: list[str] | None = None,
+    policy: str = "coverage_per_cost",
+) -> BudgetDiscovery:
+    """Choose frontier providers under a cost budget.
+
+    The candidate pool is only tools that output at least one currently
+    uncovered prerequisite, so a cheap distractor that covers nothing is
+    never selected by either policy. The coverage per cost policy picks,
+    each round, the affordable provider covering the most new prerequisites
+    per unit cost. Ties break toward more new prerequisites covered, then
+    lower cost, then name, so the result is deterministic. The cheapest
+    first baseline picks the cheapest affordable provider in the same pool,
+    ties toward more new prerequisites covered, then name.
+
+    This is a greedy heuristic, not an optimal knapsack solve. It can miss
+    a combination that covers more within the same budget, which is why the
+    report states covered, uncovered, and spent instead of claiming the
+    best possible set. Selecting a provider can also add prerequisites:
+    its unmet inputs join the uncovered set until a selected provider
+    covers them, and prerequisites made obsolete by the choice drop out.
+    """
+    if policy not in ("coverage_per_cost", "cheapest_first"):
+        raise ValueError("policy must be coverage_per_cost or cheapest_first")
+    if (
+        isinstance(budget, bool)
+        or not isinstance(budget, (int, float))
+        or not math.isfinite(budget)
+        or budget < 0
+    ):
+        raise ValueError("budget must be a finite number of at least 0")
+    if (
+        not isinstance(goal, list)
+        or not goal
+        or not all(isinstance(g, str) and g for g in goal)
+    ):
+        raise ValueError("goal must be a non empty list of non empty strings")
+    if available is not None and (
+        not isinstance(available, list)
+        or not all(isinstance(a, str) and a for a in available)
+    ):
+        raise ValueError("available must be a list of non empty strings")
+    have = {catalog.canonical(i) for i in (available or [])}
+    goals = list(dict.fromkeys(catalog.canonical(g) for g in goal))
+    budget = float(budget)
+    selected: list[str] = []
+    chosen: dict[str, Tool] = {}
+    spent = 0.0
+    while True:
+        needed = _needed_prerequisites(catalog, goals, have, chosen)
+        covered = {item for item in needed if item in chosen}
+        uncovered = needed - covered
+        if not uncovered:
+            break
+        candidates = []
+        for tool in catalog.tools:
+            if tool.name in selected or tool.cost > budget - spent + 1e-9:
+                continue
+            newly = set(tool.outputs) & uncovered
+            if newly:
+                candidates.append((tool, len(newly)))
+        if not candidates:
+            break
+        if policy == "coverage_per_cost":
+            tool, _ = min(
+                candidates,
+                key=lambda pair: (
+                    -Fraction(pair[1]) / Fraction(pair[0].cost),
+                    -pair[1],
+                    pair[0].cost,
+                    pair[0].name,
+                ),
+            )
+        else:
+            tool, _ = min(
+                candidates,
+                key=lambda pair: (pair[0].cost, -pair[1], pair[0].name),
+            )
+        selected.append(tool.name)
+        spent += tool.cost
+        for output in tool.outputs:
+            chosen.setdefault(output, tool)
+    needed = _needed_prerequisites(catalog, goals, have, chosen)
+    covered = {item for item in needed if item in chosen}
+    return BudgetDiscovery(
+        policy=policy,
+        budget=budget,
+        selected=tuple(selected),
+        covered=tuple(sorted(covered)),
+        uncovered=tuple(sorted(needed - covered)),
+        spent=round(spent, 10),
+    )
+
+
+def evaluate_budget_discovery(cases: list[dict]) -> dict:
+    """Run both budget policies over identical cases and aggregate the gap.
+
+    Each case carries a catalog, a goal, optional holdings, and a required
+    budget. The cheapest first baseline sees the same candidate pool and
+    the same budget, so any gap is attributable to the selection rule.
+    """
+    if not cases:
+        raise ValueError("at least one case is required")
+    summary: dict[str, dict] = {}
+    for policy in ("cheapest_first", "coverage_per_cost"):
+        runs = []
+        for case in cases:
+            if not isinstance(case, dict) or "budget" not in case:
+                raise ValueError("each budget case needs a budget")
+            catalog = Catalog.from_dict(case["catalog"])
+            runs.append(
+                discover_within_budget(
+                    catalog,
+                    case["goal"],
+                    case["budget"],
+                    case.get("available", []),
+                    policy=policy,
+                )
+            )
+        summary[policy] = {
+            "cases": len(runs),
+            "fully_covered": sum(1 for r in runs if r.fully_covered),
+            "fully_covered_rate": round(
+                sum(1 for r in runs if r.fully_covered) / len(runs), 3
+            ),
+            "mean_covered": round(sum(len(r.covered) for r in runs) / len(runs), 3),
+            "mean_uncovered": round(
+                sum(len(r.uncovered) for r in runs) / len(runs), 3
+            ),
+            "mean_spent": round(sum(r.spent for r in runs) / len(runs), 3),
+            "mean_coverage_rate": round(
+                sum(r.coverage_rate for r in runs) / len(runs), 3
+            ),
+            "mean_selected": round(sum(len(r.selected) for r in runs) / len(runs), 3),
         }
     return summary

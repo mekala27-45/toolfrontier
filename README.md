@@ -17,6 +17,7 @@ PYTHONPATH=src python3 -m toolfrontier discover examples/booking.json
 PYTHONPATH=src python3 -m toolfrontier evaluate examples/cases.json
 PYTHONPATH=src python3 -m toolfrontier triage examples/booking.json
 PYTHONPATH=src python3 -m toolfrontier list examples/booking.json --risk write
+PYTHONPATH=src python3 -m toolfrontier budget examples/booking.json --budget 3
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
@@ -75,11 +76,11 @@ Provider choice prefers fewer unmet inputs, then lower cost, then name, so plans
 
 ## Layout
 
-- `src/toolfrontier/core.py` — catalog, backward planning, discovery policies, evaluation, listing and triage
-- `src/toolfrontier/cli.py` — plan, discover, evaluate, list, and triage commands
+- `src/toolfrontier/core.py` — catalog, backward planning, discovery policies, budget constrained discovery, evaluation, listing and triage
+- `src/toolfrontier/cli.py` — plan, discover, evaluate, list, triage, and budget commands
 - `examples/booking.json` — one case with semantically distant prerequisites
 - `examples/cases.json` — evaluation set with distractor chains
-- `tests/test_toolfrontier.py` — 30 tests, including cycle, cap, provider choice, and triage cases
+- `tests/test_toolfrontier.py` — 39 tests, including cycle, cap, provider choice, triage, and budget cases
 
 See ARCHITECTURE.md for the design.
 
@@ -128,3 +129,42 @@ needs review: none
 ```
 
 `needs_review` lists destructive and unknown tools in screening order, so an undeclared tool surfaces for a decision instead of passing as safe by default.
+
+## Budget constrained discovery
+
+A retrieval cap counts tools. A cost budget counts what the tools cost, and the two bind differently when one provider covers several prerequisites at once. `discover_within_budget` chooses frontier providers under a cost budget: each round it picks the affordable provider covering the most new prerequisites per unit cost. Ties break toward more new prerequisites covered, then lower cost, then name, so a run is deterministic. The candidate pool is only tools that output a currently uncovered prerequisite, so a cheap distractor that covers nothing is never selected.
+
+The report states selected providers in selection order, covered prerequisites, uncovered prerequisites, spent, and remaining. Covered means a selected provider outputs the prerequisite. It does not mean the prerequisite has been produced, since that provider may need inputs that are still uncovered, and selection order is not an execution order. Use `plan` for an executable step order. Choosing a provider also reshapes the prerequisite set: its unmet inputs join the uncovered set until covered, and prerequisites only needed by a provider that was not chosen drop out instead of staying uncovered.
+
+```python
+from toolfrontier import Catalog, discover_within_budget
+
+catalog = Catalog.from_dict({"tools": [
+    {"name": "make_report", "inputs": ["a", "b", "c"], "outputs": ["report"], "cost": 1},
+    {"name": "bundle", "inputs": ["raw"], "outputs": ["a", "b", "c"], "cost": 3},
+    {"name": "single_a", "inputs": ["raw"], "outputs": ["a"], "cost": 2},
+    {"name": "single_b", "inputs": ["raw"], "outputs": ["b"], "cost": 2},
+    {"name": "single_c", "inputs": ["raw"], "outputs": ["c"], "cost": 2},
+]})
+run = discover_within_budget(catalog, ["report"], budget=4, available=["raw"])
+run.selected, run.covered, run.uncovered, run.spent, run.remaining
+# ('bundle',) ('a', 'b', 'c') () 3.0 1.0
+```
+
+Cheapest first is the baseline, run over the same candidate pool and the same budget through `policy="cheapest_first"` or aggregated by `evaluate_budget_discovery`. On the case above it buys single_a and single_b, spends the full 4.0, and leaves c uncovered, because each single is cheaper than the bundle while covering a third as much. Verified over that case plus the booking case at budget 3, where both policies cover 3 of 4 prerequisites for 3.0 and guest_id stays uncovered:
+
+```text
+cheapest_first: fully covered 0/2 mean covered 2.5 mean uncovered 1.0 mean spent 3.5 mean coverage rate 0.708
+coverage_per_cost: fully covered 1/2 mean covered 3.0 mean uncovered 0.5 mean spent 3.0 mean coverage rate 0.875
+```
+
+```bash
+PYTHONPATH=src python3 -m toolfrontier budget examples/booking.json --budget 3
+```
+
+```text
+cheapest_first: selected scan_document, search_rooms, tokenize_card covered passport_scan, payment_token, room_id uncovered guest_id spent 3.0 remaining 0.0 fully covered False
+coverage_per_cost: selected scan_document, search_rooms, tokenize_card covered passport_scan, payment_token, room_id uncovered guest_id spent 3.0 remaining 0.0 fully covered False
+```
+
+This is a greedy heuristic, not an optimal knapsack solve. It can miss a combination that covers more within the same budget, which is why the report states covered, uncovered, and spent rather than claiming the best possible set. A goal with no provider is reported uncovered itself, since its prerequisites are unknowable. A budget of 0 selects nothing and reports every prerequisite uncovered. Negative, non finite, and non numeric budgets are rejected.
