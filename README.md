@@ -268,3 +268,25 @@ read_file 10 low ('file_read',) False
 ```
 
 Two rules keep the score conservative. A tool with no capability signal and no read only declaration is unknown. Unknown scores 40 with approval recommended, never as safe by default. A read only hint never lowers a score that the name, description, or schema earned. The hint is a claim and the schema is evidence, so the conflict is recorded as a reason and the signals win. A destructive hint holds the score at a floor of 60. Scoring is a pure function of the definition, and `score_tools` sorts by score then name, so a screening report is stable between runs. The score reads the definition only. It does not verify what the tool does when it runs.
+
+## Approval policy bundles
+
+Scoring tools one at a time leaves a reviewer with verdicts and no single artifact to approve or compare against last week. `build_policy_bundle` folds a tool list into sorted allow, approval required, and deny lists. Critical tools are denied. High risk and unknown tools need approval, and so does any tool with a shell, credential, payment, delete, or file write capability, even below the score line. Every entry keeps its level, score, capabilities, and reasons. The bundle hash covers the canonical entries and rules, so listing order cannot change it, and `diff_policy_bundles` names the tools that gained or lost an approval requirement between two bundles. `validate_policy_bundle` rejects any bundle, built or loaded, that places a critical tool in allow.
+
+```python
+from toolfrontier import build_policy_bundle
+
+bundle = build_policy_bundle(tools)
+print(bundle.render())
+```
+
+Verified output on a reader, a shell tool, and a shell plus credential plus delete tool:
+
+```text
+bundle: e9a0b904bdd750a528805a492c95a8aa2c630f7c1d28ccd3ae83f1dc6fa1196f
+allow: 1 read_file
+approval_required: 1 run_shell
+deny: 1 wipe_and_run
+```
+
+Rules can move capabilities or levels between lists through the `deny_capabilities`, `approval_capabilities`, `deny_levels`, and `approval_levels` arguments. Unknown rule values and duplicate tool names are rejected instead of silently ignored.

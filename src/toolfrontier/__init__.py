@@ -23,6 +23,15 @@ from .core import (
     plan,
     triage_report,
 )
+from .policy_bundle import (
+    PolicyBundle,
+    PolicyDiff,
+    PolicyEntry,
+    build_policy_bundle,
+    critical_in_allow,
+    diff_policy_bundles,
+    validate_policy_bundle,
+)
 
 __all__ = [
     "CAPABILITIES",
@@ -35,11 +44,17 @@ __all__ = [
     "InputSource",
     "Plan",
     "PlanExplanation",
+    "PolicyBundle",
+    "PolicyDiff",
+    "PolicyEntry",
     "RejectedAlternative",
     "StepExplanation",
     "Tool",
     "TriageReport",
     "approval_queue",
+    "build_policy_bundle",
+    "critical_in_allow",
+    "diff_policy_bundles",
     "discover",
     "discover_within_budget",
     "evaluate",
@@ -49,6 +64,7 @@ __all__ = [
     "plan",
     "score_tool",
     "score_tools",
+    "validate_policy_bundle",
     "triage_report",
 ]
 __version__ = "0.1.0"
