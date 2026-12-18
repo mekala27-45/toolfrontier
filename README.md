@@ -290,3 +290,16 @@ deny: 1 wipe_and_run
 ```
 
 Rules can move capabilities or levels between lists through the `deny_capabilities`, `approval_capabilities`, `deny_levels`, and `approval_levels` arguments. Unknown rule values and duplicate tool names are rejected instead of silently ignored.
+
+## Catalog snapshots
+
+A policy bundle records what was approved. A catalog snapshot pins
+each tool name to its capability risk score, level, capabilities, and
+a hash of its definition, with a digest over the canonical form.
+Diffing two snapshots names added, removed, and changed tools, and
+calls out risk increases and gained capabilities separately, so a tool
+that quietly gains a destructive behavior shows up in review.
+
+Limits: snapshots compare definitions as declared. A tool whose
+implementation changes behind an unchanged definition is invisible
+until its declaration catches up.
