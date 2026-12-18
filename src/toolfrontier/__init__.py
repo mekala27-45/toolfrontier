@@ -31,6 +31,7 @@ from .core import (
     plan,
     triage_report,
 )
+from .plan_cost import PlanCostReport, PlanStepCost, plan_cost_report
 from .policy_bundle import (
     PolicyBundle,
     PolicyDiff,
@@ -54,7 +55,9 @@ __all__ = [
     "Discovery",
     "InputSource",
     "Plan",
+    "PlanCostReport",
     "PlanExplanation",
+    "PlanStepCost",
     "PolicyBundle",
     "PolicyDiff",
     "PolicyEntry",
@@ -77,6 +80,7 @@ __all__ = [
     "explain_plan",
     "list_tools",
     "plan",
+    "plan_cost_report",
     "policy_coverage",
     "score_tool",
     "score_tools",

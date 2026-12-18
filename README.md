@@ -314,3 +314,14 @@ risk or undeclared tools allowed without approval.
 Limits: coverage reads the bundle as written. It does not re-score
 tools or check that the bundle matches the live catalog. Pair it with
 a catalog snapshot diff for that.
+
+## Plan cost breakdown
+
+A discovery plan reports one total cost. The breakdown shows where it
+sits: cost by scored risk level, approval steps and their cost share,
+and the most expensive step. A step naming a tool absent from the
+catalog counts as unknown risk and approval required, never assumed
+cheap or safe.
+
+Limits: step costs come from the plan as supplied. The report joins
+risk onto those costs, it does not reprice the plan.
