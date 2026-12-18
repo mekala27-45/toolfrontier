@@ -1,4 +1,4 @@
-"""Command line entry points: plan, discover, evaluate, list, triage, budget."""
+"""Command line entry points: plan, explain, discover, evaluate, list, triage, budget."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from .core import (
     discover,
     discover_within_budget,
     evaluate,
+    explain_plan,
     list_tools,
     plan,
     triage_report,
@@ -30,7 +31,7 @@ def _catalog_from(raw: dict) -> Catalog:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="toolfrontier")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("plan", "discover"):
+    for name in ("plan", "explain", "discover"):
         p = sub.add_parser(name)
         p.add_argument("case")
     ev = sub.add_parser("evaluate")
@@ -108,6 +109,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         case = _load(args.case)
         catalog = Catalog.from_dict(case["catalog"])
+        if args.command == "explain":
+            explanation = explain_plan(catalog, case["goal"], case.get("available", []))
+            print(explanation.render())
+            return 0 if explanation.complete else 1
         if args.command == "plan":
             result = plan(catalog, case["goal"], case.get("available", []))
             print("steps:", " -> ".join(result.steps) or "none")

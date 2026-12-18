@@ -8,6 +8,7 @@ from toolfrontier import (
     discover_within_budget,
     evaluate,
     evaluate_budget_discovery,
+    explain_plan,
     list_tools,
     plan,
     triage_report,
@@ -426,6 +427,174 @@ class BudgetDiscoveryTests(unittest.TestCase):
         booking_path = str(ROOT / "examples" / "booking.json")
         self.assertEqual(main(["budget", booking_path, "--budget", "3"]), 0)
         self.assertEqual(main(["budget", booking_path, "--budget", "-1"]), 2)
+
+
+class ExplainPlanTests(unittest.TestCase):
+    def test_booking_chain_explains_why_and_input_sources(self):
+        case = booking()
+        catalog = Catalog.from_dict(case["catalog"])
+        explanation = explain_plan(catalog, case["goal"], case["available"])
+        self.assertTrue(explanation.complete)
+        self.assertEqual(
+            explanation.step_names,
+            plan(catalog, case["goal"], case["available"]).steps,
+        )
+        by_step = {step.step: step for step in explanation.steps}
+        self.assertEqual(by_step["scan_document"].needed_for, ("passport_scan",))
+        self.assertEqual(
+            [(i.item, i.source) for i in by_step["scan_document"].inputs],
+            [("document_image", "holdings")],
+        )
+        self.assertEqual(
+            [(i.item, i.source) for i in by_step["verify_guest"].inputs],
+            [("passport_scan", "scan_document")],
+        )
+        self.assertEqual(
+            {i.item: i.source for i in by_step["book_room"].inputs},
+            {
+                "room_id": "search_rooms",
+                "guest_id": "verify_guest",
+                "payment_token": "tokenize_card",
+            },
+        )
+        self.assertIn("provides guest_id for book_room", by_step["verify_guest"].why)
+        self.assertIn("provides booking for goal", by_step["book_room"].why)
+        self.assertIn("only provider of booking", by_step["book_room"].why)
+        self.assertEqual(by_step["book_room"].alternatives, ())
+        self.assertEqual(explanation.total_cost, 5.0)
+
+    def test_alternative_rejected_for_more_unmet_inputs(self):
+        catalog = Catalog.from_dict({"tools": [
+            {"name": "hard", "inputs": ["p", "q"], "outputs": ["x"], "cost": 1},
+            {"name": "easy", "inputs": ["p"], "outputs": ["x"], "cost": 5},
+        ]})
+        explanation = explain_plan(catalog, ["x"], ["p"])
+        step = explanation.steps[0]
+        self.assertEqual(step.step, "easy")
+        self.assertEqual(len(step.alternatives), 1)
+        rejected = step.alternatives[0]
+        self.assertEqual(rejected.name, "hard")
+        self.assertEqual(rejected.unmet_inputs, ("q",))
+        self.assertIn("more unmet inputs at selection time (1 vs 0: q)", rejected.reason)
+        self.assertFalse(rejected.also_planned)
+        self.assertIn("chosen over 1 alternative provider(s) of x", step.why)
+
+    def test_alternative_rejected_for_cost_then_name(self):
+        catalog = Catalog.from_dict({"tools": [
+            {"name": "pricey", "inputs": ["p"], "outputs": ["x"], "cost": 3},
+            {"name": "cheap", "inputs": ["p"], "outputs": ["x"], "cost": 1},
+            {"name": "also_cheap", "inputs": ["p"], "outputs": ["x"], "cost": 1},
+        ]})
+        step = explain_plan(catalog, ["x"], ["p"]).steps[0]
+        self.assertEqual(step.step, "also_cheap")
+        reasons = {alt.name: alt.reason for alt in step.alternatives}
+        self.assertIn("same unmet input count (0), higher cost (3.0 vs 1.0)", reasons["pricey"])
+        self.assertIn("name sorts after also_cheap", reasons["cheap"])
+        # Alternatives are listed best first under the provider rule.
+        self.assertEqual([alt.name for alt in step.alternatives], ["cheap", "pricey"])
+
+    def test_rejection_uses_holdings_at_selection_time(self):
+        # p is produced by an earlier subtree, so at selection time for y
+        # the rejected provider is missing only q. Judging against the
+        # initial holdings would wrongly report p and q.
+        catalog = Catalog.from_dict({"tools": [
+            {"name": "get_p", "inputs": ["raw"], "outputs": ["p"]},
+            {"name": "chosen", "inputs": ["p"], "outputs": ["y"], "cost": 5},
+            {"name": "rejected", "inputs": ["p", "q"], "outputs": ["y"], "cost": 1},
+        ]})
+        explanation = explain_plan(catalog, ["p", "y"], ["raw"])
+        self.assertEqual(explanation.step_names, ["get_p", "chosen"])
+        step = explanation.steps[1]
+        self.assertEqual(step.alternatives[0].unmet_inputs, ("q",))
+        self.assertIn("0 unmet input(s) at selection time", step.why)
+        self.assertEqual(
+            [(i.item, i.source) for i in step.inputs], [("p", "get_p")]
+        )
+
+    def test_one_step_serving_several_consumers_is_explained_once(self):
+        catalog = Catalog.from_dict({"tools": [
+            {"name": "make", "inputs": ["a", "b"], "outputs": ["goal"]},
+            {"name": "bundle", "inputs": ["raw"], "outputs": ["a", "b"]},
+        ]})
+        explanation = explain_plan(catalog, ["goal"], ["raw"])
+        self.assertEqual(explanation.step_names, ["bundle", "make"])
+        bundle = explanation.steps[0]
+        self.assertEqual(bundle.needed_for, ("a",))
+        self.assertEqual(bundle.serves, ("a for make", "b for make"))
+        self.assertEqual(
+            {i.item: i.source for i in explanation.steps[1].inputs},
+            {"a": "bundle", "b": "bundle"},
+        )
+
+    def test_rejected_alternative_planned_elsewhere_is_flagged(self):
+        catalog = Catalog.from_dict({"tools": [
+            {"name": "make", "inputs": ["x", "z"], "outputs": ["goal"]},
+            {"name": "first", "inputs": ["raw"], "outputs": ["x"], "cost": 1},
+            {"name": "second", "inputs": ["raw"], "outputs": ["x", "z"], "cost": 2},
+        ]})
+        explanation = explain_plan(catalog, ["goal"], ["raw"])
+        self.assertEqual(explanation.step_names, ["first", "second", "make"])
+        rejected = explanation.steps[0].alternatives[0]
+        self.assertEqual(rejected.name, "second")
+        self.assertTrue(rejected.also_planned)
+
+    def test_incomplete_plan_explains_planned_steps_and_frontier(self):
+        case = booking()
+        catalog = Catalog.from_dict(case["catalog"])
+        explanation = explain_plan(catalog, case["goal"], ["city", "dates"])
+        self.assertFalse(explanation.complete)
+        self.assertEqual(explanation.step_names, ["search_rooms"])
+        self.assertIn("document_image", explanation.frontier)
+        self.assertIn("card_number", explanation.frontier)
+        self.assertEqual(set(explanation.unresolved), {"document_image", "card_number"})
+        # book_room never planned, so search_rooms has no planned consumer yet.
+        self.assertEqual(explanation.steps[0].serves, ())
+        for step in explanation.steps:
+            for source in step.inputs:
+                self.assertNotEqual(source.source, "unresolved")
+
+    def test_goal_already_held_and_aliases(self):
+        catalog = Catalog.from_dict({
+            "aliases": {"guest-id": "guest_id"},
+            "tools": [
+                {"name": "verify", "inputs": ["passport"], "outputs": ["guest-id"]},
+            ],
+        })
+        held = explain_plan(catalog, ["guest-id"], ["guest_id"])
+        self.assertTrue(held.complete)
+        self.assertEqual(held.steps, ())
+        self.assertIn("goal already held", held.render())
+        run = explain_plan(catalog, ["guest-id"], ["passport"])
+        self.assertEqual(run.goal, ("guest_id",))
+        self.assertEqual(run.steps[0].needed_for, ("guest_id",))
+        self.assertIn("provides guest_id for goal", run.steps[0].why)
+
+    def test_as_dict_render_determinism_and_validation(self):
+        case = booking()
+        catalog = Catalog.from_dict(case["catalog"])
+        first = explain_plan(catalog, case["goal"], case["available"])
+        second = explain_plan(catalog, case["goal"], case["available"])
+        self.assertEqual(first, second)
+        payload = json.loads(json.dumps(first.as_dict()))
+        self.assertEqual(payload["steps"][-1]["step"], "book_room")
+        self.assertEqual(
+            payload["steps"][-1]["inputs"][0],
+            {"item": "room_id", "source": "search_rooms"},
+        )
+        rendered = first.render()
+        self.assertIn("1. search_rooms (cost 1.0)", rendered)
+        self.assertIn("input passport_scan: from earlier step scan_document", rendered)
+        self.assertIn("complete: True", rendered)
+        for bad_goal in ([], ["x", ""], "x"):
+            with self.assertRaises(ValueError):
+                explain_plan(catalog, bad_goal, [])
+        with self.assertRaises(ValueError):
+            explain_plan(catalog, ["booking"], ["city", 3])
+
+    def test_cli_explain(self):
+        booking_path = str(ROOT / "examples" / "booking.json")
+        self.assertEqual(main(["explain", booking_path]), 0)
+        self.assertEqual(main(["explain", str(ROOT / "examples" / "nope.json")]), 2)
 
 
 if __name__ == "__main__":
