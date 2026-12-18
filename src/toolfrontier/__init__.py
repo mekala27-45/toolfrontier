@@ -2,6 +2,7 @@
 
 from .core import (
     RISKS,
+    BudgetDiscovery,
     Catalog,
     CatalogPage,
     Discovery,
@@ -9,7 +10,9 @@ from .core import (
     Tool,
     TriageReport,
     discover,
+    discover_within_budget,
     evaluate,
+    evaluate_budget_discovery,
     list_tools,
     plan,
     triage_report,
@@ -17,6 +20,7 @@ from .core import (
 
 __all__ = [
     "RISKS",
+    "BudgetDiscovery",
     "Catalog",
     "CatalogPage",
     "Discovery",
@@ -24,7 +28,9 @@ __all__ = [
     "Tool",
     "TriageReport",
     "discover",
+    "discover_within_budget",
     "evaluate",
+    "evaluate_budget_discovery",
     "list_tools",
     "plan",
     "triage_report",

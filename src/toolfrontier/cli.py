@@ -1,4 +1,4 @@
-"""Command line entry points: plan, discover, evaluate, list, triage."""
+"""Command line entry points: plan, discover, evaluate, list, triage, budget."""
 
 from __future__ import annotations
 
@@ -7,7 +7,16 @@ import json
 import sys
 from pathlib import Path
 
-from .core import RISKS, Catalog, discover, evaluate, list_tools, plan, triage_report
+from .core import (
+    RISKS,
+    Catalog,
+    discover,
+    discover_within_budget,
+    evaluate,
+    list_tools,
+    plan,
+    triage_report,
+)
 
 
 def _load(path: str) -> dict:
@@ -35,6 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     ls.add_argument("--cursor")
     tr = sub.add_parser("triage")
     tr.add_argument("case")
+    bg = sub.add_parser("budget")
+    bg.add_argument("case")
+    bg.add_argument("--budget", type=float, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "list":
@@ -61,6 +73,25 @@ def main(argv: list[str] | None = None) -> int:
             for risk in RISKS:
                 print(f"{risk}: {report.counts[risk]} {', '.join(report.groups[risk]) or 'none'}")
             print("needs review:", ", ".join(report.needs_review) or "none")
+            return 0
+        if args.command == "budget":
+            case = _load(args.case)
+            catalog = Catalog.from_dict(case["catalog"])
+            for policy in ("cheapest_first", "coverage_per_cost"):
+                run = discover_within_budget(
+                    catalog,
+                    case["goal"],
+                    args.budget,
+                    case.get("available", []),
+                    policy=policy,
+                )
+                print(
+                    f"{policy}: selected {', '.join(run.selected) or 'none'} "
+                    f"covered {', '.join(run.covered) or 'none'} "
+                    f"uncovered {', '.join(run.uncovered) or 'none'} "
+                    f"spent {run.spent:.1f} remaining {run.remaining:.1f} "
+                    f"fully covered {run.fully_covered}"
+                )
             return 0
         if args.command == "evaluate":
             raw = _load(args.cases)
