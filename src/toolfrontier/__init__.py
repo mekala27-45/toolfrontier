@@ -31,6 +31,11 @@ from .core import (
     plan,
     triage_report,
 )
+from .duplicate_profiles import (
+    DuplicateProfileReport,
+    ProfileGroup,
+    duplicate_profile_report,
+)
 from .plan_cost import PlanCostReport, PlanStepCost, plan_cost_report
 from .policy_bundle import (
     PolicyBundle,
@@ -53,6 +58,7 @@ __all__ = [
     "CoverageReport",
     "CatalogPage",
     "Discovery",
+    "DuplicateProfileReport",
     "InputSource",
     "Plan",
     "PlanCostReport",
@@ -61,6 +67,7 @@ __all__ = [
     "PolicyBundle",
     "PolicyDiff",
     "PolicyEntry",
+    "ProfileGroup",
     "RejectedAlternative",
     "SnapshotDiff",
     "SnapshotEntry",
@@ -74,6 +81,7 @@ __all__ = [
     "diff_policy_bundles",
     "diff_snapshots",
     "discover",
+    "duplicate_profile_report",
     "discover_within_budget",
     "evaluate",
     "evaluate_budget_discovery",

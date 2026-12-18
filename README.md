@@ -325,3 +325,13 @@ cheap or safe.
 
 Limits: step costs come from the plan as supplied. The report joins
 risk onto those costs, it does not reprice the plan.
+
+## Duplicate capability profiles
+
+Catalogs grow by accretion until two tools share one capability
+profile and split planner choices. Duplicate profiles group tools by
+scored capability set and risk level and flag name collisions after
+normalizing case and separators.
+
+Limits: grouping uses declared capabilities. Tools in one group are
+review candidates, not proof either one is redundant.
