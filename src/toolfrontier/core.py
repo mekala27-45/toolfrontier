@@ -10,6 +10,8 @@ for a frontier item before it retrieves anything else.
 
 from __future__ import annotations
 
+import base64
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -20,6 +22,10 @@ def _tokens(text: str) -> set[str]:
     return set(_TOKEN.findall(text.lower()))
 
 
+RISKS = ("destructive", "unknown", "write", "read")
+_RISK_RANK = {risk: rank for rank, risk in enumerate(RISKS)}
+
+
 @dataclass(frozen=True)
 class Tool:
     name: str
@@ -27,6 +33,23 @@ class Tool:
     outputs: tuple[str, ...] = ()
     description: str = ""
     cost: float = 1.0
+    read_only: bool | None = None
+    destructive: bool | None = None
+
+    @property
+    def risk(self) -> str:
+        """Access risk for screening. Undeclared is unknown, never read.
+
+        A destructive declaration wins over a read only declaration, so a
+        contradictory catalog entry is screened at the higher risk.
+        """
+        if self.destructive:
+            return "destructive"
+        if self.read_only is True:
+            return "read"
+        if self.read_only is False:
+            return "write"
+        return "unknown"
 
     @classmethod
     def from_dict(cls, raw: dict) -> Tool:
@@ -39,12 +62,17 @@ class Tool:
         cost = raw.get("cost", 1.0)
         if isinstance(cost, bool) or not isinstance(cost, (int, float)) or cost <= 0:
             raise ValueError(f"tool {raw['name']} cost must be a positive number")
+        for key in ("read_only", "destructive"):
+            if key in raw and not isinstance(raw[key], bool):
+                raise ValueError(f"tool {raw['name']} {key} must be a boolean")
         return cls(
             name=raw["name"],
             inputs=tuple(dict.fromkeys(raw.get("inputs", []))),
             outputs=tuple(dict.fromkeys(raw.get("outputs", []))),
             description=str(raw.get("description", "")),
             cost=float(cost),
+            read_only=raw.get("read_only"),
+            destructive=raw.get("destructive"),
         )
 
 
@@ -63,6 +91,8 @@ class Catalog:
                 outputs=tuple(dict.fromkeys(self.canonical(o) for o in t.outputs)),
                 description=t.description,
                 cost=t.cost,
+                read_only=t.read_only,
+                destructive=t.destructive,
             )
             for t in tools
         ]
@@ -114,12 +144,22 @@ class Catalog:
             out_schema = raw.get("outputSchema") or {}
             properties = out_schema.get("properties", {}) if isinstance(out_schema, dict) else {}
             outputs = list(properties) if isinstance(properties, dict) and properties else [f"{raw['name']}_result"]
+            annotations = raw.get("annotations") or {}
+            if not isinstance(annotations, dict):
+                raise ValueError(f"tool {raw['name']} annotations must be an object")
+            hints = {}
+            for hint, key in (("readOnlyHint", "read_only"), ("destructiveHint", "destructive")):
+                if hint in annotations and not isinstance(annotations[hint], bool):
+                    raise ValueError(f"tool {raw['name']} {hint} must be a boolean")
+                hints[key] = annotations.get(hint)
             tools.append(
                 Tool(
                     name=raw["name"],
                     inputs=tuple(required),
                     outputs=tuple(outputs),
                     description=str(raw.get("description", "")),
+                    read_only=hints["read_only"],
+                    destructive=hints["destructive"],
                 )
             )
         return cls(tools, aliases=aliases)
@@ -133,6 +173,141 @@ class Catalog:
             candidates,
             key=lambda t: (len([i for i in t.inputs if i not in available]), t.cost, t.name),
         )
+
+
+@dataclass(frozen=True)
+class CatalogPage:
+    tools: tuple[Tool, ...]
+    total: int
+    next_cursor: str | None = None
+
+    @property
+    def names(self) -> list[str]:
+        return [t.name for t in self.tools]
+
+
+_SORTS = ("name", "risk", "cost", "inputs")
+
+
+def _sort_key(sort: str):
+    if sort == "risk":
+        return lambda t: (_RISK_RANK[t.risk], t.name)
+    if sort == "cost":
+        return lambda t: (t.cost, t.name)
+    if sort == "inputs":
+        return lambda t: (len(t.inputs), t.name)
+    return lambda t: (t.name,)
+
+
+def _encode_cursor(sort: str, risk: str | None, requires: tuple[str, ...], after: str) -> str:
+    payload = {"v": 1, "sort": sort, "risk": risk, "requires": list(requires), "after": after}
+    return base64.urlsafe_b64encode(json.dumps(payload, sort_keys=True).encode()).decode()
+
+
+def _decode_cursor(cursor: str, sort: str, risk: str | None, requires: tuple[str, ...]) -> str:
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(cursor.encode()).decode())
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise ValueError("invalid pagination cursor") from exc
+    if not isinstance(payload, dict) or payload.get("v") != 1 or not isinstance(payload.get("after"), str):
+        raise ValueError("invalid pagination cursor")
+    if payload.get("sort") != sort or payload.get("risk") != risk or payload.get("requires") != list(requires):
+        raise ValueError("pagination cursor does not match this listing")
+    return payload["after"]
+
+
+def list_tools(
+    catalog: Catalog,
+    *,
+    risk: str | None = None,
+    requires: str | list[str] | tuple[str, ...] | None = None,
+    sort: str = "name",
+    limit: int = 20,
+    cursor: str | None = None,
+) -> CatalogPage:
+    """List catalog tools for triage, deterministically.
+
+    Filters combine: ``risk`` is one of destructive, unknown, write, read,
+    and ``requires`` names typed inputs every listed tool must declare
+    (aliases are canonicalized). Sort is stable with name as the final key
+    in every order; risk sort puts destructive first and read last, which
+    is the order a reviewer screens a gateway catalog in. ``cursor`` is the
+    opaque ``next_cursor`` from the previous page of the same listing; a
+    cursor from a different filter or sort is rejected instead of silently
+    paging the wrong set.
+    """
+    if risk is not None and risk not in RISKS:
+        raise ValueError(f"risk must be one of {', '.join(RISKS)}")
+    if sort not in _SORTS:
+        raise ValueError(f"sort must be one of {', '.join(_SORTS)}")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be an integer between 1 and 100")
+    if requires is None:
+        wanted: tuple[str, ...] = ()
+    elif isinstance(requires, str):
+        wanted = (catalog.canonical(requires),)
+    else:
+        wanted = tuple(sorted({catalog.canonical(r) for r in requires}))
+    if any(not r for r in wanted):
+        raise ValueError("requires must name non empty typed inputs")
+    matched = sorted(
+        (
+            t
+            for t in catalog.tools
+            if (risk is None or t.risk == risk) and set(wanted) <= set(t.inputs)
+        ),
+        key=_sort_key(sort),
+    )
+    start = 0
+    if cursor is not None:
+        after = _decode_cursor(cursor, sort, risk, wanted)
+        names = [t.name for t in matched]
+        if after not in names:
+            raise ValueError("pagination cursor does not match this listing")
+        start = names.index(after) + 1
+    page = tuple(matched[start : start + limit])
+    next_cursor = (
+        _encode_cursor(sort, risk, wanted, page[-1].name)
+        if page and start + limit < len(matched)
+        else None
+    )
+    return CatalogPage(tools=page, total=len(matched), next_cursor=next_cursor)
+
+
+@dataclass(frozen=True)
+class TriageReport:
+    total: int
+    counts: dict[str, int]
+    groups: dict[str, list[str]]
+    needs_review: list[str]
+
+    def as_dict(self) -> dict:
+        return {
+            "total": self.total,
+            "counts": dict(self.counts),
+            "groups": {risk: list(names) for risk, names in self.groups.items()},
+            "needs_review": list(self.needs_review),
+        }
+
+
+def triage_report(catalog: Catalog) -> TriageReport:
+    """Group every tool by access risk, highest risk first.
+
+    Counts cover all four risk classes even when a class is empty, so a
+    report diff between two catalog versions shows a class appearing or
+    clearing. ``needs_review`` is the destructive and unknown tools in
+    screening order: undeclared tools are listed for review, never assumed
+    read only.
+    """
+    groups = {
+        risk: sorted(t.name for t in catalog.tools if t.risk == risk) for risk in RISKS
+    }
+    return TriageReport(
+        total=len(catalog.tools),
+        counts={risk: len(names) for risk, names in groups.items()},
+        groups=groups,
+        needs_review=groups["destructive"] + groups["unknown"],
+    )
 
 
 @dataclass

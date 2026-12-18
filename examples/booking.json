@@ -22,7 +22,8 @@
         "outputs": [
           "booking"
         ],
-        "description": "book a room for a guest stay"
+        "description": "book a room for a guest stay",
+        "read_only": false
       },
       {
         "name": "search_rooms",
@@ -33,7 +34,8 @@
         "outputs": [
           "room_id"
         ],
-        "description": "search rooms in a city for dates"
+        "description": "search rooms in a city for dates",
+        "read_only": true
       },
       {
         "name": "verify_guest",
@@ -43,7 +45,8 @@
         "outputs": [
           "guest_id"
         ],
-        "description": "verify guest identity document"
+        "description": "verify guest identity document",
+        "read_only": true
       },
       {
         "name": "scan_document",
@@ -53,7 +56,8 @@
         "outputs": [
           "passport_scan"
         ],
-        "description": "extract text from a document image"
+        "description": "extract text from a document image",
+        "read_only": true
       },
       {
         "name": "tokenize_card",
@@ -63,7 +67,8 @@
         "outputs": [
           "payment_token"
         ],
-        "description": "tokenize a payment card"
+        "description": "tokenize a payment card",
+        "read_only": false
       },
       {
         "name": "room_photos",
@@ -73,7 +78,8 @@
         "outputs": [
           "photos"
         ],
-        "description": "book room guest stay photos gallery"
+        "description": "book room guest stay photos gallery",
+        "read_only": true
       },
       {
         "name": "room_reviews",
@@ -83,7 +89,8 @@
         "outputs": [
           "reviews"
         ],
-        "description": "book room guest stay reviews ratings"
+        "description": "book room guest stay reviews ratings",
+        "read_only": true
       },
       {
         "name": "weather",
@@ -93,7 +100,8 @@
         "outputs": [
           "forecast"
         ],
-        "description": "book room guest stay weather forecast"
+        "description": "book room guest stay weather forecast",
+        "read_only": true
       },
       {
         "name": "translate",
@@ -103,7 +111,8 @@
         "outputs": [
           "translation"
         ],
-        "description": "book room guest stay translation"
+        "description": "book room guest stay translation",
+        "read_only": true
       }
     ]
   }

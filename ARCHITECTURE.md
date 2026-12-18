@@ -6,11 +6,13 @@ Large tool catalogs, including Model Context Protocol servers and agent skill pa
 
 ## Design
 
-Three layers, each deterministic and independently testable:
+Four layers, each deterministic and independently testable:
 
 1. **Catalog.** Tools declare typed inputs and outputs. Validation rejects duplicate names, empty names, malformed input lists, and non positive costs at load time.
 2. **Planning.** Backward chaining from the goal. Provider choice is fewest unmet inputs, then cost, then name. A step enters the plan only after all of its inputs resolve, so a plan never contains a tool whose prerequisites failed. Missing leaves form the reported frontier. Cycles on the resolution stack are reported as unresolved.
 3. **Discovery.** A capped retrieval loop with a shared executor. The relevance policy ranks by token overlap between the task and each tool name plus description. The frontier policy retrieves a provider for an unmet frontier item, preferring one that can execute immediately. On frontier rate and wasted retrievals are reported per run so the selection gap stays visible separate from completion.
+
+4. **Listing and triage.** Tools may declare read only and destructive flags, directly or through Model Context Protocol annotations. Risk resolves to destructive, unknown, write, or read, with undeclared tools reported unknown rather than assumed safe. Listing filters by risk and required typed inputs, sorts stably with name breaking ties, and pages with a cursor bound to the filter and sort so a stale cursor cannot page a different set. The triage report groups every tool by risk with counts for all four classes and a review queue of destructive and unknown tools.
 
 ## Failure modes
 
