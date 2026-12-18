@@ -1,6 +1,14 @@
 """Execution grounded tool discovery."""
 
 from .capability_risk import CAPABILITIES, CapabilityRisk, approval_queue, score_tool, score_tools
+from .catalog_snapshot import (
+    CatalogSnapshot,
+    SnapshotDiff,
+    SnapshotEntry,
+    ToolChange,
+    diff_snapshots,
+    snapshot_catalog,
+)
 from .core import (
     RISKS,
     BudgetDiscovery,
@@ -38,6 +46,7 @@ __all__ = [
     "RISKS",
     "CapabilityRisk",
     "BudgetDiscovery",
+    "CatalogSnapshot",
     "Catalog",
     "CatalogPage",
     "Discovery",
@@ -48,13 +57,17 @@ __all__ = [
     "PolicyDiff",
     "PolicyEntry",
     "RejectedAlternative",
+    "SnapshotDiff",
+    "SnapshotEntry",
     "StepExplanation",
     "Tool",
+    "ToolChange",
     "TriageReport",
     "approval_queue",
     "build_policy_bundle",
     "critical_in_allow",
     "diff_policy_bundles",
+    "diff_snapshots",
     "discover",
     "discover_within_budget",
     "evaluate",
@@ -64,6 +77,7 @@ __all__ = [
     "plan",
     "score_tool",
     "score_tools",
+    "snapshot_catalog",
     "validate_policy_bundle",
     "triage_report",
 ]
