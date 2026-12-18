@@ -303,3 +303,14 @@ that quietly gains a destructive behavior shows up in review.
 Limits: snapshots compare definitions as declared. A tool whose
 implementation changes behind an unchanged definition is invisible
 until its declaration catches up.
+
+## Policy coverage
+
+A bundle lists every tool under allow, approval required, or deny.
+Coverage folds that list into a decision by risk matrix, capability
+counts per decision, approval share, and shape violations such as high
+risk or undeclared tools allowed without approval.
+
+Limits: coverage reads the bundle as written. It does not re-score
+tools or check that the bundle matches the live catalog. Pair it with
+a catalog snapshot diff for that.
