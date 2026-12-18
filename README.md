@@ -13,6 +13,7 @@ No dependencies. Python 3.11 or newer.
 
 ```bash
 PYTHONPATH=src python3 -m toolfrontier plan examples/booking.json
+PYTHONPATH=src python3 -m toolfrontier explain examples/booking.json
 PYTHONPATH=src python3 -m toolfrontier discover examples/booking.json
 PYTHONPATH=src python3 -m toolfrontier evaluate examples/cases.json
 PYTHONPATH=src python3 -m toolfrontier triage examples/booking.json
@@ -76,13 +77,81 @@ Provider choice prefers fewer unmet inputs, then lower cost, then name, so plans
 
 ## Layout
 
-- `src/toolfrontier/core.py` — catalog, backward planning, discovery policies, budget constrained discovery, evaluation, listing and triage
-- `src/toolfrontier/cli.py` — plan, discover, evaluate, list, triage, and budget commands
+- `src/toolfrontier/core.py` — catalog, backward planning, plan explanation, discovery policies, budget constrained discovery, evaluation, listing and triage
+- `src/toolfrontier/cli.py` — plan, explain, discover, evaluate, list, triage, and budget commands
 - `examples/booking.json` — one case with semantically distant prerequisites
 - `examples/cases.json` — evaluation set with distractor chains
-- `tests/test_toolfrontier.py` — 39 tests, including cycle, cap, provider choice, triage, and budget cases
+- `tests/test_toolfrontier.py` — 49 tests, including cycle, cap, provider choice, plan explanation, triage, and budget cases
 
 See ARCHITECTURE.md for the design.
+
+## Plan explanation
+
+A step list says what runs. It does not say why that provider was chosen over another one, or where each input comes from, and both questions matter when a reviewer has to approve a chain before it runs. `explain_plan` runs the same backward planner and records each provider choice at the moment it is made. Per step it reports the needed item that triggered the choice, which later steps or goal items the outputs serve, the source of every input (initial holdings or a named earlier step), and every alternative provider of the needed item with the reason it was rejected.
+
+The rejection reason uses the holdings snapshot at selection time, which includes outputs of subtrees planned earlier in the same run. Judging alternatives against the initial holdings would misstate the choice whenever an earlier step produced an input in between. The provider rule being explained is the planner rule itself: fewest unmet inputs, then lowest cost, then name.
+
+```python
+from toolfrontier import Catalog, explain_plan
+
+catalog = Catalog.from_dict({"tools": [
+    {"name": "hard", "inputs": ["p", "q"], "outputs": ["x"], "cost": 1},
+    {"name": "easy", "inputs": ["p"], "outputs": ["x"], "cost": 5},
+]})
+print(explain_plan(catalog, ["x"], ["p"]).render())
+```
+
+Verified output:
+
+```text
+goal: x
+holdings: p
+1. easy (cost 5.0)
+   why: provides x for goal; chosen over 1 alternative provider(s) of x with 0 unmet input(s) at selection time and cost 5.0 (fewest unmet inputs, then lowest cost, then name)
+   input p: from holdings
+   rejected hard: more unmet inputs at selection time (1 vs 0: q)
+frontier: none
+unresolved: none
+total cost: 5.0
+complete: True
+```
+
+`easy` costs more and still wins, because cost only breaks ties after unmet input count. The explanation states that instead of leaving a reviewer to guess whether the expensive provider was a mistake.
+
+On the booking case, `explain` names the source of every input in the chain:
+
+```bash
+PYTHONPATH=src python3 -m toolfrontier explain examples/booking.json
+```
+
+```text
+goal: booking
+holdings: city, dates, document_image, card_number
+1. search_rooms (cost 1.0)
+   why: provides room_id for book_room; only provider of room_id
+   input city: from holdings
+   input dates: from holdings
+2. scan_document (cost 1.0)
+   why: provides passport_scan for verify_guest; only provider of passport_scan
+   input document_image: from holdings
+3. verify_guest (cost 1.0)
+   why: provides guest_id for book_room; only provider of guest_id
+   input passport_scan: from earlier step scan_document
+4. tokenize_card (cost 1.0)
+   why: provides payment_token for book_room; only provider of payment_token
+   input card_number: from holdings
+5. book_room (cost 1.0)
+   why: provides booking for goal; only provider of booking
+   input room_id: from earlier step search_rooms
+   input guest_id: from earlier step verify_guest
+   input payment_token: from earlier step tokenize_card
+frontier: none
+unresolved: none
+total cost: 5.0
+complete: True
+```
+
+Two honesty rules keep the explanation from overstating the plan. A tool planned once that serves several consumers is explained once with every consumer listed under `serves`, and an alternative provider that was still planned for a different item is flagged `also_planned` instead of presented as unused. An incomplete plan explains only the steps that did plan and reports the frontier and unresolved items; a step whose inputs never resolved is not explained as if it were in the chain, and a planned step whose consumer never planned shows no planned consumer yet. `as_dict()` gives the same explanation as plain data for a review interface. The explanation covers provider choice and input provenance only. It does not claim the chosen chain is globally cheapest, since provider choice is the greedy rule stated above.
 
 ## Catalog import and aliases
 

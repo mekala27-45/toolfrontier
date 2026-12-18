@@ -324,18 +324,26 @@ class Plan:
         return not self.unresolved
 
 
-def plan(catalog: Catalog, goal: list[str], available: list[str] | None = None) -> Plan:
-    """Backward chain from the goal to an ordered, executable step list.
+@dataclass(frozen=True)
+class _Decision:
+    """Provider choice recorded at the moment the planner made it.
 
-    The frontier reported is the set of leaf inputs that no tool provides and
-    the caller does not already hold, plus any goal item with no provider.
-    Cycles are detected on the current resolution stack and reported as
-    unresolved instead of looping.
+    ``have`` is the holdings snapshot at selection time, which includes
+    outputs of subtrees planned earlier in the same run. Alternative
+    providers are judged against that snapshot, not against the initial
+    holdings, so the stated reason matches the choice that was made.
     """
-    have = {catalog.canonical(i) for i in (available or [])}
-    goal = [catalog.canonical(g) for g in goal]
+
+    item: str
+    have: frozenset[str]
+
+
+def _run_plan(
+    catalog: Catalog, goal: list[str], have: set[str]
+) -> tuple[Plan, dict[str, _Decision]]:
     result = Plan()
     planned: set[str] = set()
+    decisions: dict[str, _Decision] = {}
 
     def resolve(item: str, stack: tuple[str, ...]) -> bool:
         if item in have:
@@ -351,12 +359,14 @@ def plan(catalog: Catalog, goal: list[str], available: list[str] | None = None) 
             if item not in result.unresolved:
                 result.unresolved.append(item)
             return False
+        decision = _Decision(item=item, have=frozenset(have))
         ok = True
         for need in tool.inputs:
             if not resolve(need, stack + (item,)):
                 ok = False
         if ok and tool.name not in planned:
             planned.add(tool.name)
+            decisions[tool.name] = decision
             result.steps.append(tool.name)
             result.total_cost += tool.cost
             have.update(tool.outputs)
@@ -366,7 +376,272 @@ def plan(catalog: Catalog, goal: list[str], available: list[str] | None = None) 
         resolve(item, ())
     result.frontier.sort()
     result.unresolved = [i for i in result.unresolved if i not in have]
+    return result, decisions
+
+
+def plan(catalog: Catalog, goal: list[str], available: list[str] | None = None) -> Plan:
+    """Backward chain from the goal to an ordered, executable step list.
+
+    The frontier reported is the set of leaf inputs that no tool provides and
+    the caller does not already hold, plus any goal item with no provider.
+    Cycles are detected on the current resolution stack and reported as
+    unresolved instead of looping.
+    """
+    have = {catalog.canonical(i) for i in (available or [])}
+    goal = [catalog.canonical(g) for g in goal]
+    result, _ = _run_plan(catalog, goal, have)
     return result
+
+
+@dataclass(frozen=True)
+class InputSource:
+    """Where one step input comes from: ``holdings`` or an earlier step."""
+
+    item: str
+    source: str
+
+
+@dataclass(frozen=True)
+class RejectedAlternative:
+    """Another provider of the needed item, and why it was not chosen."""
+
+    name: str
+    reason: str
+    unmet_inputs: tuple[str, ...]
+    cost: float
+    also_planned: bool = False
+
+
+@dataclass(frozen=True)
+class StepExplanation:
+    step: str
+    needed_for: tuple[str, ...]
+    provides: tuple[str, ...]
+    serves: tuple[str, ...]
+    why: str
+    inputs: tuple[InputSource, ...]
+    alternatives: tuple[RejectedAlternative, ...]
+    cost: float
+
+
+@dataclass(frozen=True)
+class PlanExplanation:
+    goal: tuple[str, ...]
+    holdings: tuple[str, ...]
+    steps: tuple[StepExplanation, ...]
+    frontier: tuple[str, ...]
+    unresolved: tuple[str, ...]
+    total_cost: float
+
+    @property
+    def complete(self) -> bool:
+        return not self.unresolved
+
+    @property
+    def step_names(self) -> list[str]:
+        return [step.step for step in self.steps]
+
+    def as_dict(self) -> dict:
+        return {
+            "goal": list(self.goal),
+            "holdings": list(self.holdings),
+            "complete": self.complete,
+            "total_cost": self.total_cost,
+            "frontier": list(self.frontier),
+            "unresolved": list(self.unresolved),
+            "steps": [
+                {
+                    "step": step.step,
+                    "needed_for": list(step.needed_for),
+                    "provides": list(step.provides),
+                    "serves": list(step.serves),
+                    "why": step.why,
+                    "cost": step.cost,
+                    "inputs": [
+                        {"item": source.item, "source": source.source}
+                        for source in step.inputs
+                    ],
+                    "alternatives": [
+                        {
+                            "name": alt.name,
+                            "reason": alt.reason,
+                            "unmet_inputs": list(alt.unmet_inputs),
+                            "cost": alt.cost,
+                            "also_planned": alt.also_planned,
+                        }
+                        for alt in step.alternatives
+                    ],
+                }
+                for step in self.steps
+            ],
+        }
+
+    def render(self) -> str:
+        lines = [
+            f"goal: {', '.join(self.goal)}",
+            f"holdings: {', '.join(self.holdings) or 'none'}",
+        ]
+        if not self.steps:
+            lines.append(
+                "steps: none (goal already held)"
+                if self.complete
+                else "steps: none planned"
+            )
+        for index, step in enumerate(self.steps, start=1):
+            lines.append(f"{index}. {step.step} (cost {step.cost:.1f})")
+            lines.append(f"   why: {step.why}")
+            for source in step.inputs:
+                origin = (
+                    "from holdings"
+                    if source.source == "holdings"
+                    else f"from earlier step {source.source}"
+                )
+                lines.append(f"   input {source.item}: {origin}")
+            if not step.inputs:
+                lines.append("   inputs: none")
+            for alt in step.alternatives:
+                lines.append(f"   rejected {alt.name}: {alt.reason}")
+        lines.append(f"frontier: {', '.join(self.frontier) or 'none'}")
+        lines.append(f"unresolved: {', '.join(self.unresolved) or 'none'}")
+        lines.append(f"total cost: {self.total_cost:.1f}")
+        lines.append(f"complete: {self.complete}")
+        return "\n".join(lines)
+
+
+def _provider_key(tool: Tool, have: frozenset[str]) -> tuple[int, float, str]:
+    return (len([i for i in tool.inputs if i not in have]), tool.cost, tool.name)
+
+
+def _rejection_reason(chosen: Tool, alternative: Tool, have: frozenset[str]) -> str:
+    chosen_unmet = [i for i in chosen.inputs if i not in have]
+    alt_unmet = [i for i in alternative.inputs if i not in have]
+    if len(alt_unmet) > len(chosen_unmet):
+        return (
+            f"more unmet inputs at selection time "
+            f"({len(alt_unmet)} vs {len(chosen_unmet)}: {', '.join(alt_unmet)})"
+        )
+    if alternative.cost > chosen.cost:
+        return (
+            f"same unmet input count ({len(alt_unmet)}), "
+            f"higher cost ({alternative.cost:.1f} vs {chosen.cost:.1f})"
+        )
+    return (
+        f"same unmet input count ({len(alt_unmet)}) and cost "
+        f"({alternative.cost:.1f}), name sorts after {chosen.name}"
+    )
+
+
+def explain_plan(
+    catalog: Catalog, goal: list[str], available: list[str] | None = None
+) -> PlanExplanation:
+    """Plan, and explain every step of the planned chain.
+
+    For each step the explanation states which needed item triggered the
+    choice, which later steps or goal items its outputs serve, where each
+    input comes from (initial holdings or a named earlier step), and which
+    alternative providers of the needed item were rejected and why. The
+    rejection reason uses the holdings snapshot at selection time, which
+    includes outputs of subtrees planned earlier in the same run, so it
+    matches the provider rule that actually made the choice: fewest unmet
+    inputs, then lowest cost, then name.
+
+    A tool planned once can serve several consumers; that is listed under
+    ``serves`` instead of duplicating the step. An alternative that was
+    still planned for a different item is flagged ``also_planned`` rather
+    than presented as unused. An incomplete plan explains the steps that
+    did plan and reports the frontier and unresolved items; a step whose
+    inputs never resolved is not in the chain and is not explained as if
+    it were.
+    """
+    if (
+        not isinstance(goal, list)
+        or not goal
+        or not all(isinstance(g, str) and g for g in goal)
+    ):
+        raise ValueError("goal must be a non empty list of non empty strings")
+    if available is not None and (
+        not isinstance(available, list)
+        or not all(isinstance(a, str) and a for a in available)
+    ):
+        raise ValueError("available must be a list of non empty strings")
+    holdings = tuple(dict.fromkeys(catalog.canonical(i) for i in (available or [])))
+    goals = tuple(dict.fromkeys(catalog.canonical(g) for g in goal))
+    result, decisions = _run_plan(catalog, list(goals), set(holdings))
+    planned_names = set(result.steps)
+
+    explanations: list[StepExplanation] = []
+    produced_by: dict[str, str] = {}
+    for position, name in enumerate(result.steps):
+        tool = catalog.by_name[name]
+        decision = decisions[name]
+        inputs = tuple(
+            InputSource(
+                item=item,
+                source="holdings" if item in holdings else produced_by.get(item, "unresolved"),
+            )
+            for item in tool.inputs
+        )
+        serves: list[str] = []
+        for output in tool.outputs:
+            consumers = [
+                later
+                for later in result.steps[position + 1 :]
+                if output in catalog.by_name[later].inputs
+            ]
+            if output in goals:
+                consumers.append("goal")
+            for consumer in consumers:
+                entry = f"{output} for {consumer}"
+                if entry not in serves:
+                    serves.append(entry)
+        alternatives = tuple(
+            RejectedAlternative(
+                name=alt.name,
+                reason=_rejection_reason(tool, alt, decision.have),
+                unmet_inputs=tuple(i for i in alt.inputs if i not in decision.have),
+                cost=alt.cost,
+                also_planned=alt.name in planned_names,
+            )
+            for alt in sorted(
+                (t for t in catalog.providers.get(decision.item, []) if t.name != name),
+                key=lambda t: _provider_key(t, decision.have),
+            )
+        )
+        chosen_unmet = [i for i in tool.inputs if i not in decision.have]
+        if alternatives:
+            choice = (
+                f"chosen over {len(alternatives)} alternative provider(s) of "
+                f"{decision.item} with {len(chosen_unmet)} unmet input(s) at "
+                f"selection time and cost {tool.cost:.1f} "
+                f"(fewest unmet inputs, then lowest cost, then name)"
+            )
+        else:
+            choice = f"only provider of {decision.item}"
+        serves_text = (
+            f"provides {', '.join(serves)}" if serves else f"provides {decision.item}"
+        )
+        explanations.append(
+            StepExplanation(
+                step=name,
+                needed_for=(decision.item,),
+                provides=tool.outputs,
+                serves=tuple(serves),
+                why=f"{serves_text}; {choice}",
+                inputs=inputs,
+                alternatives=alternatives,
+                cost=tool.cost,
+            )
+        )
+        for output in tool.outputs:
+            produced_by.setdefault(output, name)
+    return PlanExplanation(
+        goal=goals,
+        holdings=holdings,
+        steps=tuple(explanations),
+        frontier=tuple(result.frontier),
+        unresolved=tuple(result.unresolved),
+        total_cost=result.total_cost,
+    )
 
 
 @dataclass
