@@ -1,4 +1,4 @@
-"""Command line entry points: plan, discover, evaluate."""
+"""Command line entry points: plan, discover, evaluate, list, triage."""
 
 from __future__ import annotations
 
@@ -7,11 +7,15 @@ import json
 import sys
 from pathlib import Path
 
-from .core import Catalog, discover, evaluate, plan
+from .core import RISKS, Catalog, discover, evaluate, list_tools, plan, triage_report
 
 
 def _load(path: str) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _catalog_from(raw: dict) -> Catalog:
+    return Catalog.from_dict(raw["catalog"] if isinstance(raw, dict) and "catalog" in raw else raw)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,8 +26,42 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("case")
     ev = sub.add_parser("evaluate")
     ev.add_argument("cases")
+    ls = sub.add_parser("list")
+    ls.add_argument("case")
+    ls.add_argument("--risk", choices=RISKS)
+    ls.add_argument("--requires", action="append", default=[])
+    ls.add_argument("--sort", choices=("name", "risk", "cost", "inputs"), default="name")
+    ls.add_argument("--limit", type=int, default=20)
+    ls.add_argument("--cursor")
+    tr = sub.add_parser("triage")
+    tr.add_argument("case")
     args = parser.parse_args(argv)
     try:
+        if args.command == "list":
+            page = list_tools(
+                _catalog_from(_load(args.case)),
+                risk=args.risk,
+                requires=args.requires,
+                sort=args.sort,
+                limit=args.limit,
+                cursor=args.cursor,
+            )
+            for tool in page.tools:
+                print(
+                    f"{tool.name} risk {tool.risk} "
+                    f"inputs {','.join(tool.inputs) or 'none'} "
+                    f"outputs {','.join(tool.outputs) or 'none'}"
+                )
+            print(f"total: {page.total}")
+            print("next cursor:", page.next_cursor or "none")
+            return 0
+        if args.command == "triage":
+            report = triage_report(_catalog_from(_load(args.case)))
+            print(f"total: {report.total}")
+            for risk in RISKS:
+                print(f"{risk}: {report.counts[risk]} {', '.join(report.groups[risk]) or 'none'}")
+            print("needs review:", ", ".join(report.needs_review) or "none")
+            return 0
         if args.command == "evaluate":
             raw = _load(args.cases)
             cases = raw["cases"] if isinstance(raw, dict) else raw

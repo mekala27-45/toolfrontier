@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from toolfrontier import Catalog, discover, evaluate, plan
+from toolfrontier import Catalog, discover, evaluate, list_tools, plan, triage_report
 from toolfrontier.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,6 +161,101 @@ class AliasAndImportTests(unittest.TestCase):
     def test_mcp_import_rejects_bad_required(self):
         with self.assertRaises(ValueError):
             Catalog.from_mcp_tools([{"name": "x", "inputSchema": {"required": "city"}}])
+
+
+def triage_catalog():
+    return Catalog.from_dict({
+        "aliases": {"guest-id": "guest_id"},
+        "tools": [
+            {"name": "search", "inputs": ["city"], "outputs": ["room_id"], "read_only": True, "cost": 2},
+            {"name": "book", "inputs": ["room_id", "guest-id"], "outputs": ["booking"], "read_only": False},
+            {"name": "cancel", "inputs": ["booking"], "outputs": ["receipt"], "read_only": False, "destructive": True},
+            {"name": "mystery", "inputs": ["city"], "outputs": ["thing"]},
+            {"name": "photos", "inputs": ["room_id"], "outputs": ["photos"], "read_only": True},
+            {"name": "conflicted", "inputs": [], "outputs": ["x"], "read_only": True, "destructive": True},
+        ],
+    })
+
+
+class CatalogListingTests(unittest.TestCase):
+    def test_risk_classes_and_undeclared_is_unknown(self):
+        catalog = triage_catalog()
+        risks = {t.name: t.risk for t in catalog.tools}
+        self.assertEqual(risks, {
+            "search": "read", "book": "write", "cancel": "destructive",
+            "mystery": "unknown", "photos": "read", "conflicted": "destructive",
+        })
+
+    def test_mcp_annotations_map_to_risk(self):
+        catalog = Catalog.from_mcp_tools([
+            {"name": "get", "annotations": {"readOnlyHint": True}},
+            {"name": "delete", "annotations": {"readOnlyHint": False, "destructiveHint": True}},
+            {"name": "plain"},
+        ])
+        self.assertEqual([t.risk for t in catalog.tools], ["read", "destructive", "unknown"])
+        with self.assertRaises(ValueError):
+            Catalog.from_mcp_tools([{"name": "x", "annotations": {"readOnlyHint": "yes"}}])
+        with self.assertRaises(ValueError):
+            Catalog.from_dict({"tools": [{"name": "x", "read_only": "yes"}]})
+
+    def test_filters_combine_risk_and_required_inputs_with_alias(self):
+        catalog = triage_catalog()
+        self.assertEqual(list_tools(catalog, risk="read").names, ["photos", "search"])
+        self.assertEqual(list_tools(catalog, requires="city").names, ["mystery", "search"])
+        self.assertEqual(list_tools(catalog, requires=["guest-id", "room_id"]).names, ["book"])
+        self.assertEqual(list_tools(catalog, risk="read", requires="city").names, ["search"])
+        self.assertEqual(list_tools(catalog, risk="write", requires="city").total, 0)
+
+    def test_pagination_walks_every_tool_once_and_terminates(self):
+        catalog = triage_catalog()
+        seen, cursor = [], None
+        while True:
+            page = list_tools(catalog, sort="risk", limit=2, cursor=cursor)
+            self.assertEqual(page.total, 6)
+            seen.extend(page.names)
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+        self.assertEqual(seen, ["cancel", "conflicted", "mystery", "book", "photos", "search"])
+        self.assertEqual(len(seen), len(set(seen)))
+
+    def test_cursor_from_another_listing_is_rejected(self):
+        catalog = triage_catalog()
+        cursor = list_tools(catalog, limit=2).next_cursor
+        with self.assertRaises(ValueError):
+            list_tools(catalog, risk="read", limit=2, cursor=cursor)
+        with self.assertRaises(ValueError):
+            list_tools(catalog, sort="cost", limit=2, cursor=cursor)
+        with self.assertRaises(ValueError):
+            list_tools(catalog, limit=2, cursor="not-a-cursor")
+
+    def test_stable_sorts_break_ties_by_name(self):
+        catalog = triage_catalog()
+        self.assertEqual(list_tools(catalog, sort="cost").names[0], "book")
+        self.assertEqual(list_tools(catalog, sort="cost").names[-1], "search")
+        self.assertEqual(list_tools(catalog, sort="inputs").names[0], "conflicted")
+        self.assertEqual(list_tools(catalog, sort="inputs").names[-1], "book")
+
+    def test_invalid_listing_arguments_rejected(self):
+        catalog = triage_catalog()
+        for kwargs in ({"risk": "safe"}, {"sort": "random"}, {"limit": 0}, {"limit": 101}, {"limit": True}):
+            with self.assertRaises(ValueError):
+                list_tools(catalog, **kwargs)
+
+    def test_triage_report_groups_counts_and_review_queue(self):
+        report = triage_report(triage_catalog())
+        self.assertEqual(report.total, 6)
+        self.assertEqual(report.counts, {"destructive": 2, "unknown": 1, "write": 1, "read": 2})
+        self.assertEqual(report.groups["read"], ["photos", "search"])
+        self.assertEqual(report.needs_review, ["cancel", "conflicted", "mystery"])
+        self.assertEqual(report.as_dict()["counts"], report.counts)
+
+    def test_cli_list_and_triage(self):
+        case = str(ROOT / "examples" / "booking.json")
+        self.assertEqual(main(["list", case, "--risk", "write"]), 0)
+        self.assertEqual(main(["list", case, "--requires", "room_id", "--sort", "risk", "--limit", "2"]), 0)
+        self.assertEqual(main(["triage", case]), 0)
+        self.assertEqual(main(["list", case, "--limit", "0"]), 2)
 
 
 if __name__ == "__main__":

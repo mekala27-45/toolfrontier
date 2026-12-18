@@ -15,6 +15,8 @@ No dependencies. Python 3.11 or newer.
 PYTHONPATH=src python3 -m toolfrontier plan examples/booking.json
 PYTHONPATH=src python3 -m toolfrontier discover examples/booking.json
 PYTHONPATH=src python3 -m toolfrontier evaluate examples/cases.json
+PYTHONPATH=src python3 -m toolfrontier triage examples/booking.json
+PYTHONPATH=src python3 -m toolfrontier list examples/booking.json --risk write
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
@@ -68,16 +70,16 @@ Provider choice prefers fewer unmet inputs, then lower cost, then name, so plans
 
 - Inputs and outputs are exact typed names after alias canonicalization. Declare aliases in the catalog to connect names that mean the same thing, for example guest-id to guest_id. Alias chains are rejected so the mapping stays one hop and auditable. Names with no alias still do not connect.
 - The frontier policy assumes the catalog graph is known. When only search access exists, the frontier still names what to search for, but provider quality depends on the search layer.
-- Cost is a single scalar per tool. Latency, failure probability, and side effect risk are not modeled yet.
+- Cost is a single scalar per tool. Latency and failure probability are not modeled yet. Side effect risk is only as good as the declaration: an undeclared tool is reported unknown for review, never assumed read only, and a declared read only tool is not verified against its implementation.
 - Execution is simulated as deterministic. A tool that fails at runtime needs replanning from the new frontier, which the plan API supports by calling it again with updated holdings.
 
 ## Layout
 
-- `src/toolfrontier/core.py` — catalog, backward planning, discovery policies, evaluation
-- `src/toolfrontier/cli.py` — plan, discover, and evaluate commands
+- `src/toolfrontier/core.py` — catalog, backward planning, discovery policies, evaluation, listing and triage
+- `src/toolfrontier/cli.py` — plan, discover, evaluate, list, and triage commands
 - `examples/booking.json` — one case with semantically distant prerequisites
 - `examples/cases.json` — evaluation set with distractor chains
-- `tests/test_toolfrontier.py` — 21 tests, including cycle, cap, and provider choice cases
+- `tests/test_toolfrontier.py` — 30 tests, including cycle, cap, provider choice, and triage cases
 
 See ARCHITECTURE.md for the design.
 
@@ -97,3 +99,32 @@ catalog = Catalog.from_dict({
 })
 plan(catalog, ["booking"], ["passport"]).complete  # True
 ```
+
+## Catalog listing and triage
+
+A gateway or reviewer screening a catalog needs the findings list before any tool runs: which tools write, which are destructive, and which never declared either. Tools declare `read_only` and `destructive` in catalog JSON, or `readOnlyHint` and `destructiveHint` annotations in a Model Context Protocol tool list. Risk resolves to destructive, unknown, write, or read. Undeclared is unknown, never read, and a destructive declaration wins over a contradictory read only declaration.
+
+`list_tools` filters by risk and by required typed inputs, sorts stably by name, risk, cost, or input count with name breaking every tie, and pages with an opaque cursor bound to that filter and sort. A cursor from a different listing is rejected instead of paging the wrong set.
+
+```python
+from toolfrontier import list_tools, triage_report
+
+page = list_tools(catalog, risk="write", requires="room_id", sort="risk", limit=20)
+page.names, page.total, page.next_cursor
+report = triage_report(catalog)
+report.counts, report.needs_review
+```
+
+Verified output on the booking catalog:
+
+```text
+$ PYTHONPATH=src python3 -m toolfrontier triage examples/booking.json
+total: 9
+destructive: 0 none
+unknown: 0 none
+write: 2 book_room, tokenize_card
+read: 7 room_photos, room_reviews, scan_document, search_rooms, translate, verify_guest, weather
+needs review: none
+```
+
+`needs_review` lists destructive and unknown tools in screening order, so an undeclared tool surfaces for a decision instead of passing as safe by default.
