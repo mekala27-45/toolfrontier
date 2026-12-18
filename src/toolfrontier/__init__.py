@@ -40,6 +40,7 @@ from .policy_bundle import (
     diff_policy_bundles,
     validate_policy_bundle,
 )
+from .policy_coverage import CoverageReport, policy_coverage
 
 __all__ = [
     "CAPABILITIES",
@@ -48,6 +49,7 @@ __all__ = [
     "BudgetDiscovery",
     "CatalogSnapshot",
     "Catalog",
+    "CoverageReport",
     "CatalogPage",
     "Discovery",
     "InputSource",
@@ -75,6 +77,7 @@ __all__ = [
     "explain_plan",
     "list_tools",
     "plan",
+    "policy_coverage",
     "score_tool",
     "score_tools",
     "snapshot_catalog",
