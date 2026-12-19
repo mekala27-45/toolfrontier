@@ -1,5 +1,9 @@
 """Execution grounded tool discovery."""
 
+from .capability_adoption import (
+    CapabilityAdoptionReport,
+    capability_adoption_report,
+)
 from .capability_risk import CAPABILITIES, CapabilityRisk, approval_queue, score_tool, score_tools
 from .catalog_snapshot import (
     CatalogSnapshot,
@@ -53,6 +57,7 @@ __all__ = [
     "RISKS",
     "CapabilityRisk",
     "BudgetDiscovery",
+    "CapabilityAdoptionReport",
     "CatalogSnapshot",
     "Catalog",
     "CoverageReport",
@@ -92,6 +97,7 @@ __all__ = [
     "policy_coverage",
     "score_tool",
     "score_tools",
+    "capability_adoption_report",
     "snapshot_catalog",
     "validate_policy_bundle",
     "triage_report",

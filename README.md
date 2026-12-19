@@ -335,3 +335,13 @@ normalizing case and separators.
 
 Limits: grouping uses declared capabilities. Tools in one group are
 review candidates, not proof either one is redundant.
+
+## Capability adoption
+
+Risk scoring names what one tool can do. Adoption shows what the
+whole catalog can do: share of tools per capability and the tools
+stacking several high risk capabilities at once, which an approval
+policy should meet first.
+
+Limits: counts come from declared capabilities as scored. An
+undeclared capability in an implementation stays invisible.
