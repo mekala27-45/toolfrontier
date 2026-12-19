@@ -1,5 +1,6 @@
 """Execution grounded tool discovery."""
 
+from .alias_report import AliasReport, alias_report
 from .capability_adoption import (
     CapabilityAdoptionReport,
     capability_adoption_report,
@@ -57,6 +58,7 @@ __all__ = [
     "CAPABILITIES",
     "RISKS",
     "CapabilityRisk",
+    "AliasReport",
     "BudgetDiscovery",
     "CapabilityAdoptionReport",
     "CatalogSnapshot",
@@ -82,6 +84,7 @@ __all__ = [
     "Tool",
     "ToolChange",
     "TriageReport",
+    "alias_report",
     "approval_queue",
     "build_policy_bundle",
     "critical_in_allow",

@@ -355,3 +355,12 @@ approval threshold.
 
 Limits: scores come from capability scoring as declared. The
 distribution adds no new scoring judgment.
+
+## Tool aliases
+
+Aliases keep old tool names working after a rename. Alias report
+names dangling aliases, chains where an alias points at another
+alias, and aliases shadowing a real tool name.
+
+Limits: the report reads the alias mapping as supplied. It does not
+resolve which name a planner will pick.
