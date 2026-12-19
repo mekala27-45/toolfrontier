@@ -345,3 +345,13 @@ policy should meet first.
 
 Limits: counts come from declared capabilities as scored. An
 undeclared capability in an implementation stays invisible.
+
+## Risk distribution
+
+Approval policy is usually written against the riskiest tool.
+Distribution shows whether that tool is an outlier or the norm:
+level counts, median and tail scores, and the share above an
+approval threshold.
+
+Limits: scores come from capability scoring as declared. The
+distribution adds no new scoring judgment.

@@ -51,6 +51,7 @@ from .policy_bundle import (
     validate_policy_bundle,
 )
 from .policy_coverage import CoverageReport, policy_coverage
+from .risk_distribution import RiskDistributionReport, risk_distribution_report
 
 __all__ = [
     "CAPABILITIES",
@@ -73,6 +74,7 @@ __all__ = [
     "PolicyDiff",
     "PolicyEntry",
     "ProfileGroup",
+    "RiskDistributionReport",
     "RejectedAlternative",
     "SnapshotDiff",
     "SnapshotEntry",
@@ -87,6 +89,7 @@ __all__ = [
     "diff_snapshots",
     "discover",
     "duplicate_profile_report",
+    "risk_distribution_report",
     "discover_within_budget",
     "evaluate",
     "evaluate_budget_discovery",
