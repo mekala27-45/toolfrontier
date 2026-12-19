@@ -364,3 +364,12 @@ alias, and aliases shadowing a real tool name.
 
 Limits: the report reads the alias mapping as supplied. It does not
 resolve which name a planner will pick.
+
+## Plan risk
+
+Catalog risk scores tools. Plan risk scores the sequence a planner
+chose: cumulative risk, riskiest step, approval steps in order, and
+early risk share where a wrong step compounds.
+
+Limits: steps are scored as declared. Sequence judgment adds no new
+capability detection.
