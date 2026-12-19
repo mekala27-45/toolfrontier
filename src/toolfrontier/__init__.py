@@ -42,6 +42,7 @@ from .duplicate_profiles import (
     duplicate_profile_report,
 )
 from .plan_cost import PlanCostReport, PlanStepCost, plan_cost_report
+from .plan_risk import PlanRiskReport, plan_risk_report
 from .policy_bundle import (
     PolicyBundle,
     PolicyDiff,
@@ -70,6 +71,7 @@ __all__ = [
     "InputSource",
     "Plan",
     "PlanCostReport",
+    "PlanRiskReport",
     "PlanExplanation",
     "PlanStepCost",
     "PolicyBundle",
@@ -100,6 +102,7 @@ __all__ = [
     "list_tools",
     "plan",
     "plan_cost_report",
+    "plan_risk_report",
     "policy_coverage",
     "score_tool",
     "score_tools",
