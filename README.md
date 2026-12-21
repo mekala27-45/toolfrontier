@@ -373,3 +373,12 @@ early risk share where a wrong step compounds.
 
 Limits: steps are scored as declared. Sequence judgment adds no new
 capability detection.
+
+## Catalog churn
+
+Snapshot diff names changed tools. Churn rates the change: turnover
+share, capabilities gained and lost, and risk mass movement between
+catalogs.
+
+Limits: tools match by name. A renamed tool reads as one removal
+and one addition.
