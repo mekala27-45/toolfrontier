@@ -382,3 +382,13 @@ catalogs.
 
 Limits: tools match by name. A renamed tool reads as one removal
 and one addition.
+
+## Approval load
+
+Approval policy fails two ways: too little review, and so much
+review that approvers rubber stamp. Approval load measures the
+second: share of tools requiring approval and the capabilities
+driving approvals.
+
+Limits: requirements come from scoring as declared. The report
+sizes load, it does not set policy.
