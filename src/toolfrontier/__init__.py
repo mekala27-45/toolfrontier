@@ -56,6 +56,7 @@ from .policy_bundle import (
 )
 from .policy_coverage import CoverageReport, policy_coverage
 from .risk_distribution import RiskDistributionReport, risk_distribution_report
+from .unknown_tools import UnknownToolReport, unknown_tool_report
 
 __all__ = [
     "CAPABILITIES",
@@ -116,5 +117,7 @@ __all__ = [
     "snapshot_catalog",
     "validate_policy_bundle",
     "triage_report",
+    "UnknownToolReport",
+    "unknown_tool_report",
 ]
 __version__ = "0.1.0"

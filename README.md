@@ -392,3 +392,12 @@ driving approvals.
 
 Limits: requirements come from scoring as declared. The report
 sizes load, it does not set policy.
+
+## Unknown tools
+
+A tool the scorer cannot classify is not a safe tool. It is an
+unread one. Unknown tools names classification gaps and their share
+of the catalog.
+
+Limits: a rich description with no matched capability may be novel,
+not safe.
